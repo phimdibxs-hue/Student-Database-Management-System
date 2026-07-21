@@ -1,0 +1,2600 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบฐานข้อมูลและบันทึกการเยี่ยมบ้านนักเรียนออนไลน์</title>
+    <!-- นำเข้า Tailwind CSS สำหรับการออกแบบ UI ที่สวยงามและรองรับมือถือ -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- นำเข้า Google Fonts (Prompt และ Sarabun) เพื่อให้อ่านภาษาไทยง่าย -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- นำเข้า Font Awesome สำหรับไอคอนต่างๆ -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- นำเข้า Leaflet Map Library สำหรับแสดงแผนที่แบบออฟไลน์/ออนไลน์โดยไม่ต้องใช้ API Key แพงๆ -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <style>
+        body {
+            font-family: 'Prompt', 'Sarabun', sans-serif;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Pulse Animation for Syncing Status */
+        @keyframes syncPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.95); }
+        }
+        .syncing-active {
+            animation: syncPulse 1.5s infinite ease-in-out;
+        }
+        /* กำหนดขนาดและการทำงานของ Leaflet Map Container */
+        .leaflet-map-preview {
+            z-index: 10;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- 1. ส่วนหน้าจอเข้าสู่ระบบ (Login Container) -->
+    <div id="login-container" class="hidden min-h-screen items-center justify-center bg-gradient-to-br from-indigo-900 via-indigo-800 to-slate-900 p-4">
+        <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl p-6 sm:p-8 space-y-6 border border-white/20">
+            <div class="text-center space-y-2">
+                <div class="inline-flex bg-indigo-100 text-indigo-600 p-4 rounded-2xl shadow-inner mb-2">
+                    <i class="fa-solid fa-graduation-cap text-3xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-slate-800">ระบบเข้าสู่ระบบงานเยี่ยมบ้าน</h2>
+                <p class="text-xs text-slate-500">กรุณากรอกข้อมูลเพื่อเข้าสู่ระบบฐานข้อมูลโรงเรียน</p>
+            </div>
+
+            <!-- ฟอร์มเข้าสู่ระบบ -->
+            <form onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1" for="login-username">ชื่อผู้ใช้งาน (Username) <span class="text-red-500">*</span></label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                        <input type="text" id="login-username" required placeholder="เช่น admin, teacher, ST69001" class="w-full pl-9 pr-3 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1" for="login-password">รหัสผ่าน (Password) <span class="text-red-500">*</span></label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                        <input type="password" id="login-password" required placeholder="ระบุรหัสผ่านของคุณ" class="w-full pl-9 pr-3 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold text-sm transition shadow-lg shadow-indigo-100 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i> เข้าสู่ระบบ
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. ส่วนแอปพลิเคชันระบบหลัก (Main App Container) -->
+    <div id="main-app-container" class="hidden min-h-screen flex-col">
+        <!-- ส่วนหัวของเว็บไซต์ (Header) -->
+        <header class="bg-indigo-700 text-white shadow-lg flex-shrink-0">
+            <div class="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="bg-white/20 p-2.5 rounded-lg">
+                        <i class="fa-solid fa-school text-2xl text-yellow-300"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">ระบบฐานข้อมูลนักเรียนและบันทึกเยี่ยมบ้านออนไลน์</h1>
+                        <p class="text-xs text-indigo-200">ระบบประมวลผลบนคลาวด์แชร์ข้อมูลครู-นักเรียนแบบเรียลไทม์</p>
+                    </div>
+                </div>
+                
+                <!-- ตัวจัดการระบบคลาวด์ออนไลน์ (Cloud Sync Module Header) -->
+                <div class="flex flex-wrap items-center gap-2 bg-indigo-900/40 p-2 rounded-2xl border border-white/10 text-xs">
+                    <div class="flex items-center gap-1.5 px-2">
+                        <span id="cloud-status-dot" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                        <span id="cloud-status-text" class="font-bold">กำลังเชื่อมต่อออนไลน์...</span>
+                    </div>
+                    <button id="manual-sync-btn" onclick="syncDataOnline()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 rounded-xl transition flex items-center gap-1" title="ซิงค์ข้อมูลล่าสุดตอนนี้">
+                        <i id="sync-icon" class="fa-solid fa-arrows-rotate"></i> ซิงค์ตอนนี้
+                    </button>
+                </div>
+
+                <!-- ข้อมูลผู้ใช้ล็อกอิน และ ปุ่มออกจากระบบ -->
+                <div class="flex items-center gap-3 bg-indigo-800/60 px-4 py-2 rounded-2xl border border-indigo-500/20">
+                    <div class="text-right">
+                        <p class="text-xs text-indigo-200">เข้าใช้งานโดย</p>
+                        <div class="flex items-center gap-2">
+                            <span id="user-display-name" class="text-sm font-bold">ชื่อผู้ใช้งาน</span>
+                            <span id="user-role-badge" class="bg-indigo-600 text-[10px] px-2 py-0.5 rounded-full font-bold">แอดมิน</span>
+                        </div>
+                    </div>
+                    <button onclick="handleLogout()" class="bg-rose-600 hover:bg-rose-700 text-white p-2.5 rounded-xl transition" title="ออกจากระบบ">
+                        <i class="fa-solid fa-power-off"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- เนื้อหาหลัก -->
+        <main class="flex-grow max-w-7xl w-full mx-auto px-4 py-6 sm:px-6 lg:px-8">
+            
+            <!-- ส่วนงานฝั่ง แอดมิน และ คุณครู (Admin & Teacher Portal) -->
+            <div id="admin-portal" class="hidden space-y-6">
+                <!-- แดชบอร์ดสรุปผลข้อมูล (Dashboard Stats) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between transition-all hover:shadow-md">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">นักเรียนทั้งหมด</p>
+                            <p id="stat-total" class="text-2xl sm:text-3xl font-bold text-slate-800 mt-1">0</p>
+                            <p class="text-xs text-slate-400 mt-1">รายชื่อที่เปิดใช้งานอยู่</p>
+                        </div>
+                        <div class="bg-blue-50 text-blue-600 p-3 rounded-lg">
+                            <i class="fa-solid fa-users text-2xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between transition-all hover:shadow-md">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">ติดตามสภาพจิตใจพิเศษ</p>
+                            <p id="stat-mental" class="text-2xl sm:text-3xl font-bold text-amber-600 mt-1">0</p>
+                            <p class="text-xs text-slate-400 mt-1">ต้องการการสนับสนุนเร่งด่วน</p>
+                        </div>
+                        <div class="bg-amber-50 text-amber-600 p-3 rounded-lg">
+                            <i class="fa-solid fa-face-sad-tear text-2xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between transition-all hover:shadow-md">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">รายได้ผู้ปกครองเฉลี่ย</p>
+                            <p id="stat-gpa" class="text-xl sm:text-2xl font-bold text-slate-800 mt-2 truncate">0 บาท</p>
+                            <p class="text-xs text-slate-400 mt-1">รายได้ต่อครัวเรือนเฉลี่ย</p>
+                        </div>
+                        <div class="bg-emerald-50 text-emerald-600 p-3 rounded-lg">
+                            <i class="fa-solid fa-wallet text-2xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between transition-all hover:shadow-md">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">บันทึกรูปเยี่ยมบ้าน</p>
+                            <p id="stat-visited" class="text-2xl sm:text-3xl font-bold text-indigo-600 mt-1">0</p>
+                            <p class="text-xs text-slate-400 mt-1">นักเรียนที่มีรูปภาพประกอบ</p>
+                        </div>
+                        <div class="bg-indigo-50 text-indigo-600 p-3 rounded-lg">
+                            <i class="fa-solid fa-house-chimney-user text-2xl"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- กล่องเครื่องมือและตัวกรอง -->
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex flex-col lg:flex-row gap-4 items-center justify-between">
+                    <div class="w-full lg:w-auto flex flex-col sm:flex-row gap-2 flex-grow max-w-4xl">
+                        <div class="relative flex-grow">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="text" id="search-input" oninput="filterAndRender()" placeholder="ค้นหารหัส, ชื่อ, ผู้ปกครอง, โรคประจำตัว, อาชีพ, เบอร์..." class="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <select id="filter-class" onchange="filterAndRender()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
+                            <option value="">ทุกชั้นเรียน</option>
+                            <option value="ม.1">ม.1</option>
+                            <option value="ม.2">ม.2</option>
+                            <option value="ม.3">ม.3</option>
+                            <option value="ม.4">ม.4</option>
+                            <option value="ม.5">ม.5</option>
+                            <option value="ม.6">ม.6</option>
+                        </select>
+                        <select id="filter-gender" onchange="filterAndRender()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
+                            <option value="">ทุกเพศ</option>
+                            <option value="ชาย">ชาย</option>
+                            <option value="หญิง">หญิง</option>
+                            <option value="อื่นๆ">อื่นๆ</option>
+                        </select>
+                        <select id="filter-mental" onchange="filterAndRender()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white">
+                            <option value="">สภาพจิตใจ (ทั้งหมด)</option>
+                            <option value="ปกติ">ปกติ / แจ่มใส</option>
+                            <option value="เครียด">เครียด/มีความกังวล</option>
+                            <option value="ซึมเศร้า">ซึมเศร้า/เก็บตัว</option>
+                            <option value="ต้องการดูแล">ต้องการคำปรึกษาพิเศษ</option>
+                        </select>
+                    </div>
+                    
+                    <div class="w-full lg:w-auto flex justify-end gap-2">
+                        <button onclick="openAddModal()" class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-medium text-sm transition flex items-center justify-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-user-plus"></i> เพิ่มนักเรียนใหม่
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ตารางข้อมูลหลัก -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse min-w-[1000px]">
+                            <thead>
+                                <tr class="bg-slate-50/75 border-b border-slate-100 text-slate-500 text-xs font-semibold tracking-wider uppercase">
+                                    <th class="p-4 w-28">รหัสนักเรียน</th>
+                                    <th class="p-4 w-16 text-center">เลขที่</th>
+                                    <th class="p-4">ข้อมูลนักเรียน</th>
+                                    <th class="p-4">ครอบครัว & ที่อยู่</th>
+                                    <th class="p-4 text-center">เยี่ยมบ้าน</th>
+                                    <th class="p-4 text-center">เกรดเฉลี่ย</th>
+                                    <th class="p-4 w-36 text-right">เครื่องมือ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="student-table-body" class="divide-y divide-slate-100 text-sm">
+                                <!-- เรนเดอร์ข้อมูลโดย JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div id="empty-state" class="hidden flex-col items-center justify-center py-12 text-center">
+                        <div class="bg-slate-100 p-4 rounded-full text-slate-400 mb-3">
+                            <i class="fa-solid fa-folder-open text-3xl"></i>
+                        </div>
+                        <p class="text-slate-500 font-medium">ไม่พบข้อมูลนักเรียนที่ตรงตามเงื่อนไข</p>
+                    </div>
+                </div>
+
+                <!-- ส่วนควบคุมระบบนำเข้า/ส่งออก -->
+                <div id="admin-header" class="bg-slate-100 p-4 rounded-xl border border-dashed border-slate-300 flex flex-col sm:flex-row justify-between items-center gap-3">
+                    <div class="text-center sm:text-left">
+                        <p class="text-sm font-semibold text-slate-700"><i class="fa-solid fa-server mr-1 text-indigo-500"></i> แผงควบคุมและจัดการฐานข้อมูลระบบ</p>
+                        <p class="text-xs text-slate-500">คุณสามารถ ดึงชุดข้อมูลตัวอย่างเต็มรูปแบบ หรือนำเข้าไฟล์ (.json) เพื่อสำรองข้อมูล</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 justify-center">
+                        <button onclick="loadMockData()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-database text-yellow-300"></i> ใส่ข้อมูลจำลองด่วน
+                        </button>
+                        <button onclick="exportData()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-file-export"></i> สำรองข้อมูล (JSON)
+                        </button>
+                        <input type="file" id="import-file" accept=".json" class="hidden" onchange="importData(event)">
+                        <label for="import-file" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition inline-flex items-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-upload text-indigo-500"></i> นำเข้าไฟล์ (JSON)
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ส่วนงานฝั่ง นักเรียน (Student Portal) -->
+            <div id="student-portal" class="hidden space-y-6">
+                <div class="bg-indigo-50 border border-indigo-100 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="space-y-1">
+                        <h3 class="text-lg font-bold text-indigo-950">ยินดีต้อนรับสู่หน้ารายงานตัวและกรอกประวัตินักเรียน</h3>
+                        <p class="text-xs text-indigo-700">ข้อมูลของคุณจะถูกอัปเดตขึ้นระบบเซิร์ฟเวอร์ออนไลน์ทันที เพื่อใช้พิจารณาสวัสดิการ ทุนการศึกษา และการเดินทางเยี่ยมบ้านของคุณครู</p>
+                    </div>
+                    <div class="flex-shrink-0 bg-white/80 border border-indigo-200/50 rounded-xl px-3 py-1.5 text-xs font-mono font-bold text-indigo-900">
+                        <i class="fa-solid fa-lock text-emerald-500 mr-1.5"></i> ตรวจสอบความปลอดภัย PDPA แล้ว
+                    </div>
+                </div>
+
+                <div id="student-self-content" class="space-y-4">
+                    <!-- จะเรนเดอร์เนื้อหาเป็น 3 แท็บ ฟอร์มด้วยฟังก์ชัน renderStudentPortal() -->
+                </div>
+            </div>
+
+        </main>
+
+        <!-- ส่วนท้ายกระดาษ (Footer) -->
+        <footer class="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-400 flex-shrink-0">
+            <div class="max-w-7xl mx-auto px-4">
+                <p>© 2026 ระบบฐานข้อมูลจัดการและเยี่ยมบ้านนักเรียนออนไลน์ (Student Online Database & Home Visit System)</p>
+                <p class="mt-1">ความปลอดภัยข้อมูลและการคุ้มครองข้อมูลส่วนบุคคล (PDPA) เป็นสิ่งสำคัญสูงสุด</p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ระบบแจ้งเตือนส่วนบุคคล (Toast Notification) -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none z-50">
+        <span id="toast-icon" class="text-emerald-400"><i class="fa-solid fa-circle-check"></i></span>
+        <span id="toast-message" class="text-sm font-medium">บันทึกข้อมูลเรียบร้อย</span>
+    </div>
+
+    <!-- ป๊อปอัป Custom Confirm Modal -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden justify-center items-center p-4 z-50 transition-opacity">
+        <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl transform scale-95 transition-transform overflow-hidden p-6 text-center">
+            <div class="mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-amber-100 text-amber-600 mb-4" id="confirm-icon-bg">
+                <i id="confirm-icon" class="fa-solid fa-triangle-exclamation text-2xl"></i>
+            </div>
+            <h3 id="confirm-title" class="text-lg font-bold text-slate-800 mb-2">ยืนยันการทำรายการ</h3>
+            <p id="confirm-message" class="text-sm text-slate-500 mb-6">คุณแน่ใจหรือไม่ที่จะดำเนินการนี้?</p>
+            <div class="flex justify-center gap-3">
+                <button id="confirm-cancel-btn" class="px-4 py-2 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition text-sm font-medium">ยกเลิก</button>
+                <button id="confirm-ok-btn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition text-sm font-medium shadow-md shadow-indigo-100">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- หน้าต่างป๊อปอัป เพิ่ม/แก้ไข นักเรียน (ครู/แอดมิน) -->
+    <div id="student-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden justify-center items-center p-4 z-40 transition-opacity">
+        <div class="bg-white rounded-2xl w-full max-w-3xl shadow-2xl transform scale-95 transition-transform overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="bg-slate-50 px-6 py-4 border-b border-slate-100 flex justify-between items-center flex-shrink-0">
+                <h3 id="modal-title" class="text-lg font-bold text-slate-800">กรอกประวัตินักเรียนและระบบเยี่ยมบ้าน</h3>
+                <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- เมนูแท็บฟอร์ม -->
+            <div class="flex border-b border-slate-100 bg-slate-50 text-xs sm:text-sm font-medium flex-shrink-0">
+                <button type="button" onclick="switchFormTab('tab-student')" id="btn-tab-student" class="flex-1 py-3 text-center border-b-2 border-indigo-600 text-indigo-600 font-bold transition hover:bg-slate-100/50">
+                    <i class="fa-solid fa-user-graduate mr-1"></i> 1. ข้อมูลนักเรียน
+                </button>
+                <button type="button" onclick="switchFormTab('tab-family')" id="btn-tab-family" class="flex-1 py-3 text-center border-b-2 border-transparent text-slate-500 transition hover:bg-slate-100/50">
+                    <i class="fa-solid fa-user-tie mr-1"></i> 2. ข้อมูลครอบครัว
+                </button>
+                <button type="button" onclick="switchFormTab('tab-visit')" id="btn-tab-visit" class="flex-1 py-3 text-center border-b-2 border-transparent text-slate-500 transition hover:bg-slate-100/50">
+                    <i class="fa-solid fa-house-chimney mr-1"></i> 3. ที่อยู่อาศัย & เยี่ยมบ้าน
+                </button>
+            </div>
+            
+            <form id="student-form" onsubmit="handleFormSubmit(event)" class="flex-grow overflow-y-auto p-6 space-y-6">
+                <input type="hidden" id="form-action" value="add">
+                
+                <!-- แท็บที่ 1: ข้อมูลนักเรียน -->
+                <div id="tab-student" class="space-y-4">
+                    <div class="flex flex-col sm:flex-row items-center gap-4 bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/50">
+                        <div class="relative w-20 h-20 bg-slate-200 rounded-full overflow-hidden border-2 border-white shadow-md flex items-center justify-center flex-shrink-0">
+                            <img id="photo-preview" src="" alt="Student Profile" class="w-full h-full object-cover hidden" onerror="this.classList.add('hidden'); document.getElementById('photo-placeholder').classList.remove('hidden')">
+                            <div id="photo-placeholder" class="text-slate-400 text-3xl">
+                                <i class="fa-solid fa-user"></i>
+                            </div>
+                        </div>
+                        <div class="flex-grow text-center sm:text-left space-y-1">
+                            <label class="block text-xs font-semibold text-indigo-900">รูปภาพประจำตัวนักเรียน</label>
+                            <input type="file" id="student-photo" accept="image/*" onchange="handleImageUpload(event, 'student-photo', 'photo-preview', 'photo-placeholder', 'student-photo-base64')" class="hidden">
+                            <input type="hidden" id="student-photo-base64">
+                            <div class="flex flex-wrap justify-center sm:justify-start gap-1.5 pt-1">
+                                <label for="student-photo" class="cursor-pointer bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium transition inline-flex items-center gap-1 shadow-sm">
+                                    <i class="fa-solid fa-image text-indigo-500"></i> เลือกรูปภาพ
+                                </label>
+                                <button type="button" onclick="removePhoto('photo-preview', 'photo-placeholder', 'student-photo-base64', 'student-photo')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-100 px-3 py-1.5 rounded-lg text-xs font-medium transition inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-trash-can"></i> ลบรูป
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-id">รหัสนักเรียน <span class="text-red-500">*</span></label>
+                            <input type="text" id="student-id" required placeholder="เช่น 69001" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono font-bold bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-national-id">เลขบัตร ปชช. นักเรียน <span class="text-red-500">*</span></label>
+                            <input type="text" id="student-national-id" required placeholder="X-XXXX-XXXXX-XX-X" oninput="formatNationalID(this)" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-name">ชื่อ - นามสกุล <span class="text-red-500">*</span></label>
+                            <input type="text" id="student-name" required placeholder="เช่น นายประจักษ์ มั่งมี" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-gender">เพศ <span class="text-red-500">*</span></label>
+                            <select id="student-gender" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกเพศ...</option>
+                                <option value="ชาย">ชาย</option>
+                                <option value="หญิง">หญิง</option>
+                                <option value="อื่นๆ">อื่นๆ</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-class">ชั้นเรียน <span class="text-red-500">*</span></label>
+                            <select id="student-class" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกชั้นเรียน...</option>
+                                <option value="ม.1">ม.1</option>
+                                <option value="ม.2">ม.2</option>
+                                <option value="ม.3">ม.3</option>
+                                <option value="ม.4">ม.4</option>
+                                <option value="ม.5">ม.5</option>
+                                <option value="ม.6">ม.6</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-roll-no">เลขที่ <span class="text-red-500">*</span></label>
+                            <input type="number" id="student-roll-no" min="1" required placeholder="เลขที่" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-gpa">เกรดเฉลี่ย (GPA) <span class="text-red-500">*</span></label>
+                            <input type="number" id="student-gpa" step="0.01" min="0.00" max="4.00" required placeholder="0.00 - 4.00" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-blood-group">กรุ๊ปเลือด <span class="text-red-500">*</span></label>
+                            <select id="student-blood-group" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกกรุ๊ป...</option>
+                                <option value="A">A</option>
+                                <option value="B">B</option>
+                                <option value="AB">AB</option>
+                                <option value="O">O</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-height">ส่วนสูง (ซม.) <span class="text-red-500">*</span></label>
+                            <input type="number" id="student-height" min="50" max="250" required placeholder="เช่น 165" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-weight">น้ำหนัก (กก.) <span class="text-red-500">*</span></label>
+                            <input type="number" id="student-weight" min="10" max="200" required placeholder="เช่น 55" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-distance">ระยะทางมา รร. (กม.) <span class="text-red-500">*</span></label>
+                            <input type="number" id="student-distance" step="0.1" min="0" required placeholder="เช่น 3.5" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-congenital-disease">โรคประจำตัว / การแพ้ยา (ถ้ามี)</label>
+                            <input type="text" id="student-congenital-disease" placeholder="ระบุโรคประจำตัว ถ้าไม่มีให้เว้นว่าง" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-mental-state">สภาพจิตใจโดยรวมที่แสดงออก <span class="text-red-500">*</span></label>
+                            <select id="student-mental-state" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกสถานะ...</option>
+                                <option value="ปกติ">ปกติ / ร่าเริงตามช่วงวัย</option>
+                                <option value="เครียด">เครียดบ่อย / มีความวิตกกังวลสูง</option>
+                                <option value="ซึมเศร้า">ซึมเศร้า / เก็บตัวเงียบผิดปกติ</option>
+                                <option value="ต้องการดูแล">ต้องการคำปรึกษาและการเยียวยาพิเศษ</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-phone">เบอร์โทรศัพท์นักเรียน</label>
+                            <input type="tel" id="student-phone" placeholder="เช่น 0812345678" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-email">อีเมลนักเรียน</label>
+                            <input type="email" id="student-email" placeholder="เช่น student@school.ac.th" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- แท็บที่ 2: ข้อมูลผู้ปกครอง & ครอบครัว -->
+                <div id="tab-family" class="space-y-4 hidden">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-indigo-50/30 p-4 rounded-xl border border-indigo-100/50">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-father-name">ชื่อ - นามสกุล บิดา</label>
+                            <input type="text" id="student-father-name" placeholder="ระบุชื่อบิดา" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-mother-name">ชื่อ - นามสกุล มารดา</label>
+                            <input type="text" id="student-mother-name" placeholder="ระบุชื่อมารดา" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-guardian">ชื่อผู้ปกครองผู้ดูแล <span class="text-red-500">*</span></label>
+                            <input type="text" id="student-guardian" required placeholder="ระบุชื่อผู้ปกครอง" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-guardian-relation">ความสัมพันธ์กับนักเรียน <span class="text-red-500">*</span></label>
+                            <select id="student-guardian-relation" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกความสัมพันธ์...</option>
+                                <option value="บิดา">บิดา</option>
+                                <option value="มารดา">มารดา</option>
+                                <option value="ปู่ / ย่า / ตา / ยาย">ปู่ / ย่า / ตา / ยาย</option>
+                                <option value="ลุง / ป้า / น้า / อา">ลุง / ป้า / น้า / อา</option>
+                                <option value="พี่สาว / พี่ชาย">พี่สาว / พี่ชาย</option>
+                                <option value="อื่นๆ">อื่นๆ</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-guardian-phone">เบอร์โทรศัพท์ผู้ปกครอง <span class="text-red-500">*</span></label>
+                            <input type="tel" id="student-guardian-phone" required placeholder="เช่น 0891234567" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-100 pt-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-guardian-id">เลขบัตร ปชช. ผู้ปกครอง <span class="text-red-500">*</span></label>
+                            <input type="text" id="student-guardian-id" required placeholder="X-XXXX-XXXXX-XX-X" oninput="formatNationalID(this)" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-guardian-occupation">อาชีพผู้ปกครอง <span class="text-red-500">*</span></label>
+                            <input type="text" id="student-guardian-occupation" required placeholder="เช่น รับจ้าง, ค้าขาย" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-guardian-income">รายได้ผู้ปกครองต่อเดือน (บาท) <span class="text-red-500">*</span></label>
+                            <input type="number" id="student-guardian-income" required placeholder="ระบุตัวเลขรายได้ เช่น 15000" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-marital-status">สถานะครอบครัวบิดามารดา <span class="text-red-500">*</span></label>
+                            <select id="student-marital-status" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกสถานะ...</option>
+                                <option value="อยู่ร่วมกัน">อยู่ร่วมกัน (รักกันดี)</option>
+                                <option value="แยกกันอยู่">แยกกันอยู่ชั่วคราว</option>
+                                <option value="หย่าร้าง">หย่าร้างโดยนิตินัย/พฤตินัย</option>
+                                <option value="บิดาถึงแก่กรรม">บิดาถึงแก่กรรม</option>
+                                <option value="มารดาถึงแก่กรรม">มารดาถึงแก่กรรม</option>
+                                <option value="ทั้งคู่ถึงแก่กรรม">บิดาและมารดาถึงแก่กรรม</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-siblings">จำนวนพี่น้องร่วมสายเลือด (คน) <span class="text-red-500">*</span></label>
+                            <input type="number" id="student-siblings" min="0" required placeholder="รวมตัวเองด้วย" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-behavior">พฤติกรรมขณะอยู่บ้านของนักเรียน <span class="text-red-500">*</span></label>
+                            <select id="student-behavior" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกพฤติกรรมเด่น...</option>
+                                <option value="เรียบร้อย เชื่อฟังบิดามารดาดี">เรียบร้อย เชื่อฟังบิดามารดาดี</option>
+                                <option value="ช่วยเหลืองานบ้านและครอบครัวอย่างขยันขันแข็ง">ช่วยเหลืองานบ้านและครอบครัวอย่างขยันขันแข็ง</option>
+                                <option value="ชอบเก็บตัว/พูดน้อย/ไม่ค่อยสุงสิงกับคนในบ้าน">ชอบเก็บตัว/พูดน้อย/ไม่ค่อยสุงสิงกับคนในบ้าน</option>
+                                <option value="ติดโทรศัพท์มือถือ/เล่นเกมมากเกินไป">ติดโทรศัพท์มือถือ/เล่นเกมมากเกินไป</option>
+                                <option value="อารมณ์ร้อน/ดื้อดึงไม่ฟังคำตักเตือน">อารมณ์ร้อน/ดื้อดึงไม่ฟังคำตักเตือน</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-behavior-detail">คำอธิบายพฤติกรรมเพิ่มเติม <span class="text-red-500">*</span></label>
+                            <input type="text" id="student-behavior-detail" required placeholder="เช่น ช่วยขายของหน้าบ้านตอนเย็น หรือมักชอบเล่นเกมถึงดึก" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-has-problem">นักเรียนพบเจอปัญหาในชีวิตหรือไม่ <span class="text-red-500">*</span></label>
+                            <select id="student-has-problem" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกปัญหา...</option>
+                                <option value="ไม่มีปัญหาใดๆ ร้ายแรง">ไม่มีปัญหาใดๆ ร้ายแรง (ใช้ชีวิตได้ปกติ)</option>
+                                <option value="มีปัญหาขัดสนด้านทุนการศึกษาและค่าครองชีพ">มีปัญหาขัดสนด้านทุนการศึกษาและค่าครองชีพ</option>
+                                <option value="มีปัญหาครอบครัวแตกร้าวหรือขาดความอบอุ่น">มีปัญหาครอบครัวแตกร้าวหรือขาดความอบอุ่น</option>
+                                <option value="มีปัญหาทางด้านการเรียน สมาธิสั้น">มีปัญหาทางด้านการเรียน สมาธิสั้น</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-problem-detail">คำอธิบายรายละเอียดความต้องการความช่วยเหลือ <span class="text-red-500">*</span></label>
+                            <input type="text" id="student-problem-detail" required placeholder="ระบุสิ่งที่ต้องการได้รับการดูแลเร่งด่วน" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- แท็บที่ 3: ข้อมูลที่อยู่อาศัย & เยี่ยมบ้าน -->
+                <div id="tab-visit" class="space-y-4 hidden">
+                    <div class="flex flex-col sm:flex-row items-center gap-4 bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
+                        <div class="relative w-40 h-24 bg-slate-200 rounded-lg overflow-hidden border-2 border-white shadow-md flex items-center justify-center flex-shrink-0">
+                            <img id="home-photo-preview" src="" alt="Home Visit" class="w-full h-full object-cover hidden" onerror="this.classList.add('hidden'); document.getElementById('home-photo-placeholder').classList.remove('hidden')">
+                            <div id="home-photo-placeholder" class="text-slate-400 text-2xl flex flex-col items-center">
+                                <i class="fa-solid fa-house-circle-check"></i>
+                                <span class="text-[10px] mt-1">ยังไม่ได้แนบรูป</span>
+                            </div>
+                        </div>
+                        <div class="flex-grow text-center sm:text-left space-y-1">
+                            <label class="block text-xs font-semibold text-emerald-900">รูปถ่ายบ้านพักอาศัยภายนอก (เห็นโครงสร้างบ้าน)</label>
+                            <input type="file" id="student-home-photo" accept="image/*" onchange="handleImageUpload(event, 'student-home-photo', 'home-photo-preview', 'home-photo-placeholder', 'student-home-photo-base64')" class="hidden">
+                            <input type="hidden" id="student-home-photo-base64">
+                            <div class="flex flex-wrap justify-center sm:justify-start gap-1.5 pt-1">
+                                <label for="student-home-photo" class="cursor-pointer bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium transition inline-flex items-center gap-1 shadow-sm">
+                                    <i class="fa-solid fa-camera text-emerald-600"></i> เลือกรูปภาพบ้าน
+                                </label>
+                                <button type="button" onclick="removePhoto('home-photo-preview', 'home-photo-placeholder', 'student-home-photo-base64', 'student-home-photo')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-100 px-3 py-1.5 rounded-lg text-xs font-medium transition inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-trash-can"></i> ลบรูป
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-residence">สถานะที่อยู่อาศัย <span class="text-red-500">*</span></label>
+                            <select id="student-residence" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกสถานะ...</option>
+                                <option value="บ้านตนเอง">บ้านของตนเอง (ไม่มีภาระผูกพัน)</option>
+                                <option value="บ้านเช่า">บ้านเช่า / หอพักนอก</option>
+                                <option value="อาศัยญาติอยู่">อาศัยผู้อื่น / อาศัยอยู่กับญาติ</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-house-condition">สภาพแวดล้อมและโครงสร้างบ้าน <span class="text-red-500">*</span></label>
+                            <select id="student-house-condition" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                <option value="">เลือกสภาพ...</option>
+                                <option value="มั่นคงแข็งแรงดี">มั่นคง แข็งแรงและปลอดภัยดี</option>
+                                <option value="ชำรุดทรุดโทรม">ชำรุด ทรุดโทรมบางส่วน</option>
+                                <option value="ทรุดโทรมมาก/ไม่ปลอดภัย">ทรุดโทรมมาก / ไม่ปลอดภัย</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-address">ที่อยู่ปัจจุบันตามทะเบียนบ้าน/ที่พักจริงอย่างละเอียด <span class="text-red-500">*</span></label>
+                        <textarea id="student-address" required rows="2" placeholder="ระบุ บ้านเลขที่, หมู่บ้าน, ถนน, ตำบล, อำเภอ, จังหวัด และจุดสังเกตนำทาง..." class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none"></textarea>
+                    </div>
+
+                    <!-- พิกัด GPS บ้านนักเรียน (ครู/แอดมิน) -->
+                    <div class="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/50 space-y-2">
+                        <label class="block text-xs font-semibold text-indigo-950">
+                            <i class="fa-solid fa-location-dot text-indigo-600 mr-1"></i> พิกัดภูมิศาสตร์ GPS บ้านนักเรียน (ละติจูด, ลองจิจูด)
+                        </label>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input type="text" id="student-gps" oninput="handleManualGpsInput('student-gps', 'form-map')" placeholder="ตัวอย่าง: 13.290022, 100.925528" class="flex-grow px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white font-mono text-slate-700">
+                            <div class="flex gap-1">
+                                <button type="button" onclick="getCurrentLocation('student-gps', 'gps-accuracy-info', 'form-map')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 shadow-md">
+                                    <i class="fa-solid fa-location-crosshairs"></i> ดึงตำแหน่งจริง
+                                </button>
+                            </div>
+                        </div>
+                        <div id="gps-accuracy-info" class="text-[11px] font-semibold hidden flex items-center gap-1"></div>
+                        
+                        <!-- แผนที่ Interactive แสดงผลพิกัดทันที (Leaflet) -->
+                        <div id="form-map" class="h-48 w-full rounded-xl border border-slate-200 mt-2 hidden overflow-hidden relative"></div>
+                        <p class="text-[10px] text-slate-400">ระบบจะทำการค้นหาพิกัดดาวเทียมแบบประหยัดพลังงานแต่แม่นยำสูงสุด (High Accuracy) ผ่านสมาร์ตโฟน</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-home-chores">กิจกรรมงานบ้านที่ช่วยผู้ปกครองทำเป็นประจำ <span class="text-red-500">*</span></label>
+                            <textarea id="student-home-chores" required rows="2" placeholder="เช่น กวาดบ้าน ถูบ้าน ล้างจาน ช่วยเลี้ยงน้อง..." class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1" for="student-problems">ปัญหาอุปสรรคอื่นๆ / ความช่วยเหลือที่ต้องการด่วน</label>
+                            <textarea id="student-problems" rows="2" placeholder="เช่น ไม่มีรถเดินทางมา รร. หรือขาดทุนทรัพย์ในการซื้ออุปกรณ์การเรียน..." class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 flex justify-between items-center flex-shrink-0">
+                    <span class="text-xs text-rose-500 font-semibold">* กรุณากรอกข้อมูลให้ครบถ้วนในทุกแท็บ</span>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeModal()" class="px-4 py-2 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50 transition text-sm font-medium">
+                            ยกเลิก
+                        </button>
+                        <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition text-sm font-semibold flex items-center gap-1.5 shadow-md shadow-indigo-100">
+                            <i class="fa-solid fa-floppy-disk"></i> บันทึกประวัติ
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- หน้าต่างรายงานตัวสรุปประวัติเชิงลึกและการลงพื้นที่ (Profile Detail Modal) -->
+    <div id="detail-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden justify-center items-center p-4 z-40 transition-opacity">
+        <div class="bg-white rounded-2xl w-full max-w-3xl shadow-2xl transform scale-95 transition-transform overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="bg-indigo-900 text-white px-6 py-4 flex justify-between items-center flex-shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-address-card text-xl text-yellow-300"></i>
+                    <h3 class="text-lg font-bold">เอกสารรายงานผลประวัติและการลงพื้นที่เยี่ยมบ้านนักเรียน</h3>
+                </div>
+                <button onclick="closeDetailModal()" class="text-slate-200 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="flex-grow overflow-y-auto p-6 space-y-6" id="detail-modal-content">
+                <!-- ข้อมูลจัดทำโดย JS -->
+            </div>
+
+            <div class="bg-slate-50 px-6 py-4 border-t border-slate-100 flex justify-between items-center flex-shrink-0">
+                <button onclick="window.print()" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-print text-slate-500"></i> พิมพ์เอกสารนี้
+                </button>
+                <button onclick="closeDetailModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition">
+                    ปิดหน้าต่าง
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ส่วนควบคุมพฤติกรรมและการทำงาน (Javascript logic) -->
+    <script>
+        // ประกาศตัวแปรสถานะระบบและสิทธิ์เข้าใช้งานปัจจุบัน (Global States)
+        let students = [];
+        let currentUser = null; // เก็บข้อมูลผู้ใช้ที่ล็อกอิน { username, role, studentId }
+        
+        // คอนฟิกูเรชันระบบเชื่อมต่อฐานข้อมูลคลาวด์ออนไลน์ (Anonymous Cloud Sync)
+        // ระบบจะออนไลน์และซิงค์ข้อมูลอัตโนมัติตลอดเวลาโดยใช้รหัสห้องกลางค่านี้ ผู้ใช้ไม่ต้องกรอกรหัสใดๆ เอง
+        const CLOUD_API_BUCKET = "AnE66eY5K8SbhBvHsh8Z6v"; 
+        const FIXED_CLOUD_SYNC_KEY = "SCHOOL-HOME-VISIT-MAIN-DB";
+        let activeCloudSyncKey = FIXED_CLOUD_SYNC_KEY; 
+        let autoSyncIntervalId = null;
+
+        // Leaflet Maps Instances
+        let formMapInstance = null;
+        let formMapMarker = null;
+        let portalMapInstance = null;
+        let portalMapMarker = null;
+        let detailMapInstance = null;
+        let detailMapMarker = null;
+
+        // ----------------- Safe Storage Wrapper -----------------
+        // ป้องกันระบบล่ม/เปิดไม่ขึ้น ในกรณีที่ safeLocalStorage หรือ safeSessionStorage ของเบราว์เซอร์
+        // ถูกบล็อกโดยสภาพแวดล้อมแบบ sandbox (เช่น เปิดผ่าน iframe หรือ preview บางประเภท)
+        // ถ้าใช้งาน browser storage จริงได้ ระบบจะใช้งานตามปกติและข้อมูลจะถูกบันทึกถาวร
+        // แต่ถ้าใช้งานไม่ได้ ระบบจะสลับไปใช้หน่วยความจำชั่วคราวโดยอัตโนมัติ เพื่อให้ระบบยังคงเปิดและทำงานได้
+        function createSafeStorage(getNativeStorage) {
+            const memory = {};
+            let native = null;
+            try {
+                native = getNativeStorage();
+                const testKey = '__storage_test__';
+                native.setItem(testKey, '1');
+                native.removeItem(testKey);
+            } catch (e) {
+                native = null;
+            }
+            return {
+                getItem(key) {
+                    if (native) {
+                        try { return native.getItem(key); } catch (e) { native = null; }
+                    }
+                    return Object.prototype.hasOwnProperty.call(memory, key) ? memory[key] : null;
+                },
+                setItem(key, value) {
+                    if (native) {
+                        try { native.setItem(key, value); return; } catch (e) { native = null; }
+                    }
+                    memory[key] = String(value);
+                },
+                removeItem(key) {
+                    if (native) {
+                        try { native.removeItem(key); return; } catch (e) { native = null; }
+                    }
+                    delete memory[key];
+                }
+            };
+        }
+        const safeLocalStorage = createSafeStorage(() => window.localStorage);
+        const safeSessionStorage = createSafeStorage(() => window.sessionStorage);
+
+        const mockStudents = [
+            { 
+                id: "69001",
+                name: "นายธนพล เจริญกุล", 
+                gender: "ชาย", 
+                class: "ม.6", 
+                rollNo: 1, 
+                gpa: 3.85, 
+                phone: "0812345678", 
+                email: "tanapon.j@school.ac.th", 
+                address: "123/4 ถ.สุขุมวิท ต.แสนสุข อ.เมือง จ.ชลบุรี (ใกล้ตลาดหนองมน)", 
+                gps: "13.290022, 100.925528",
+                photo: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&q=80&w=120&h=120", 
+                nationalId: "1-1002-34567-89-1",
+                bloodGroup: "O",
+                congenitalDisease: "หอบหืด",
+                height: 172,
+                weight: 62,
+                distanceToSchool: 4.5,
+                mentalState: "ปกติ",
+                fatherName: "นายสมศักดิ์ เจริญกุล",
+                motherName: "นางมาลี เจริญกุล",
+                guardian: "นายสมศักดิ์ เจริญกุล", 
+                guardianRelation: "บิดา",
+                guardianPhone: "0898765431", 
+                guardianId: "1-2345-67890-12-3", 
+                guardianOccupation: "วิศวกรโรงงาน",
+                guardianIncome: 35000,
+                familyStatus: "อยู่ร่วมกัน",
+                siblingsCount: 2,
+                behavior: "ช่วยเหลืองานบ้านและครอบครัวอย่างขยันขันแข็ง",
+                behaviorDetail: "มักช่วยสอนการบ้านให้น้องสาวและช่วยงานสวนเสาร์อาทิตย์เป็นประจำ",
+                hasProblem: "มีปัญหาขัดสนด้านทุนการศึกษาและค่าครองชีพ",
+                problemDetail: "กังวลเรื่องค่าธรรมเนียมเข้ามหาวิทยาลัยเนื่องจากที่บ้านมีภาระค่อนข้างเยอะ",
+                residenceStatus: "บ้านตนเอง",
+                houseCondition: "มั่นคงแข็งแรงดี",
+                homeChores: "กวาดบ้าน ล้างจาน นำขยะไปทิ้ง และช่วยซ่อมบำรุงของใช้ในบ้าน",
+                studentProblems: "ขาดทุนการศึกษาต่อระดับอุดมศึกษา",
+                homePhoto: "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&q=80&w=200&h=120"
+            },
+            { 
+                id: "69002",
+                name: "นางสาวศิริพร พูนผล", 
+                gender: "หญิง", 
+                class: "ม.5", 
+                rollNo: 12, 
+                gpa: 3.92, 
+                phone: "0898765432", 
+                email: "siriporn.p@school.ac.th", 
+                address: "55 ม.2 ต.บางรัก อ.เมือง จ.ตรัง (หน้าปากซอยมีตู้ไปรษณีย์แดง)", 
+                gps: "7.556272, 99.611181",
+                photo: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=120&h=120", 
+                nationalId: "3-1204-56789-01-2",
+                bloodGroup: "B",
+                congenitalDisease: "แพ้อาหารทะเลจำพวกกุ้ง",
+                height: 158,
+                weight: 48,
+                distanceToSchool: 2.1,
+                mentalState: "เครียด",
+                fatherName: "นายดำรง พูนผล (ถึงแก่กรรม)",
+                motherName: "นางนภา พูนผล",
+                guardian: "นางนภา พูนผล", 
+                guardianRelation: "มารดา",
+                guardianPhone: "0865432101", 
+                guardianId: "3-1002-34567-89-0", 
+                guardianOccupation: "ค้าขาย (ขายข้าวแกง)",
+                guardianIncome: 18000,
+                familyStatus: "หย่าร้าง",
+                siblingsCount: 1,
+                behavior: "เรียบร้อย เชื่อฟังบิดามารดาดี",
+                behaviorDetail: "มักตื่นนอนแต่เช้าตรู่มาช่วยเตรียมอาหารและเตรียมหน้าร้านข้าวแกง",
+                hasProblem: "ไม่มีปัญหาใดๆ ร้ายแรง",
+                problemDetail: "การเรียนราบรื่นดี แต่ตารางเวลาอาจแน่นเนื่องจากช่วยแม่เตรียมหน้าร้านขายแกง",
+                residenceStatus: "บ้านเช่า",
+                houseCondition: "ชำรุดทรุดโทรม",
+                homeChores: "ช่วยผู้ปกครองเตรียมอาหารทำกับข้าว ตั้งร้านขายข้าวแกงตอนเช้ามืด",
+                studentProblems: "อุปกรณ์สมาร์ตโฟนที่ใช้สืบค้นข้อมูลชำรุดบ่อย",
+                homePhoto: "https://images.unsplash.com/photo-1505691938895-1758d7feb511?auto=format&fit=crop&q=80&w=200&h=120"
+            },
+            { 
+                id: "69003",
+                name: "นายพิพัฒน์ชัย รักดี", 
+                gender: "ชาย", 
+                class: "ม.4", 
+                rollNo: 5, 
+                gpa: 2.75, 
+                phone: "0865432109", 
+                email: "pipat.r@school.ac.th", 
+                address: "9/9 ต.ตลาดใหญ่ อ.เมือง จ.ภูเก็ต", 
+                gps: "7.880400, 98.392200",
+                photo: "", 
+                nationalId: "1-2209-87654-32-1",
+                bloodGroup: "A",
+                congenitalDisease: "",
+                height: 168,
+                weight: 55,
+                distanceToSchool: 8.0,
+                mentalState: "ซึมเศร้า",
+                fatherName: "นายวิชัย รักดี (ไม่สามารถติดต่อได้)",
+                motherName: "นางกิ่งแก้ว รักดี (ถึงแก่กรรม)",
+                guardian: "นายพิชัย รักดี", 
+                guardianRelation: "ลุง / ป้า / น้า / อา",
+                guardianPhone: "0811122233", 
+                guardianId: "5-9988-77665-54-3", 
+                guardianOccupation: "ขับรถรับจ้างสาธารณะ",
+                guardianIncome: 12000,
+                familyStatus: "แยกกันอยู่",
+                siblingsCount: 0,
+                behavior: "ชอบเก็บตัว/พูดน้อย/ไม่ค่อยสุงสิงกับคนในบ้าน",
+                behaviorDetail: "มักเก็บตัวเล่นโทรศัพท์มือถือในห้องเพียงลำพังหลังเลิกเรียน",
+                hasProblem: "มีปัญหาขัดสนด้านทุนการศึกษาและค่าครองชีพ",
+                problemDetail: "ลุงทำงานขับรถรับจ้างคนเดียวทำให้ค่าใช้จ่ายประจำวันไม่เพียงพอต่อระบบเดินทาง",
+                residenceStatus: "อาศัยญาติอยู่",
+                houseCondition: "ทรุดโทรมมาก/ไม่ปลอดภัย",
+                homeChores: "ล้างจาน ทำความสะอาดห้องพัก และช่วยล้างรถตู้รับจ้าง",
+                studentProblems: "ขาดแคลนยานพาหนะและค่าพาหนะเดินทางมาโรงเรียน",
+                homePhoto: ""
+            }
+        ];
+
+        // ----------------- ส่วนการประมวลผลบนระบบคลาวด์ออนไลน์ (Cloud API) -----------------
+        
+        async function pushDataToCloud() {
+            if (!activeCloudSyncKey) return false;
+            setSyncingUIState(true);
+            try {
+                const response = await fetch(`https://kvdb.io/${CLOUD_API_BUCKET}/${activeCloudSyncKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(students)
+                });
+                if (response.ok) {
+                    setSyncingUIState(false);
+                    return true;
+                }
+            } catch (e) {
+                console.error("Cloud push failed:", e);
+            }
+            setSyncingUIState(false);
+            return false;
+        }
+
+        async function pullDataFromCloud() {
+            if (!activeCloudSyncKey) return null;
+            setSyncingUIState(true);
+            try {
+                const response = await fetch(`https://kvdb.io/${CLOUD_API_BUCKET}/${activeCloudSyncKey}`);
+                if (response.status === 404) {
+                    await pushDataToCloud();
+                    setSyncingUIState(false);
+                    return students;
+                }
+                if (response.ok) {
+                    const cloudData = await response.json();
+                    setSyncingUIState(false);
+                    return cloudData;
+                }
+            } catch (e) {
+                console.error("Cloud pull failed:", e);
+            }
+            setSyncingUIState(false);
+            return null;
+        }
+
+        function setSyncingUIState(isSyncing) {
+            const icon = document.getElementById('sync-icon');
+            if (icon) {
+                if (isSyncing) {
+                    icon.classList.add('fa-spin', 'syncing-active');
+                } else {
+                    icon.classList.remove('fa-spin', 'syncing-active');
+                }
+            }
+        }
+
+        // รับประกันว่าบัญชีนักเรียนหลัก (รหัส 69001 / เลขบัตร ปชช. 1-1002-34567-89-1)
+        // จะมีอยู่ในระบบเสมอ ไม่ว่าข้อมูลจากเครื่องหรือจากคลาวด์จะเป็นอย่างไร เพื่อให้ล็อกอินด้วย
+        // ชื่อผู้ใช้ ST69001 / รหัสผ่าน 1100234567891 ใช้งานได้แน่นอนทุกครั้ง
+        function ensureCoreStudentAccount() {
+            if (!Array.isArray(students)) students = [];
+            const exists = students.some(s => s.id === "69001");
+            if (!exists) {
+                students.push(JSON.parse(JSON.stringify(mockStudents.find(s => s.id === "69001"))));
+            }
+        }
+
+        async function syncDataOnline(silent = false) {
+            if (!activeCloudSyncKey) return;
+            
+            const cloudResult = await pullDataFromCloud();
+            if (cloudResult && Array.isArray(cloudResult)) {
+                students = cloudResult;
+                ensureCoreStudentAccount();
+                safeLocalStorage.setItem('school_students_db', JSON.stringify(students));
+                updateCloudStatusUI(true);
+                
+                if (currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'TEACHER')) {
+                    calculateStats();
+                    filterAndRender();
+                } else if (currentUser && currentUser.role === 'STUDENT') {
+                    renderStudentPortal();
+                }
+                if (!silent) {
+                    showToast("<i class='fa-solid fa-cloud-arrow-down text-emerald-400'></i>", "ดึงข้อมูลล่าสุดจากเซิร์ฟเวอร์เรียบร้อย!");
+                }
+            } else {
+                updateCloudStatusUI(false);
+                if (!silent) {
+                    showToast("<i class='fa-solid fa-triangle-exclamation text-rose-400'></i>", "เชื่อมต่อออนไลน์ขัดข้องชั่วคราว ระบบจะลองเชื่อมต่อใหม่ให้อัตโนมัติ");
+                }
+            }
+        }
+
+        function updateCloudStatusUI(isOnline) {
+            const dot = document.getElementById('cloud-status-dot');
+            const text = document.getElementById('cloud-status-text');
+
+            if (isOnline) {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500";
+                text.textContent = "ระบบออนไลน์ (ซิงค์ข้อมูลอัตโนมัติ)";
+            } else {
+                dot.className = "w-2.5 h-2.5 rounded-full bg-amber-500";
+                text.textContent = "ออนไลน์ (กำลังลองเชื่อมต่อใหม่...)";
+            }
+        }
+
+        // ----------------- การจัดการ Lifecycle และเซสชันการล็อกอิน -----------------
+
+        window.addEventListener('DOMContentLoaded', () => {
+            // ระบบจะออนไลน์และซิงค์ข้อมูลอัตโนมัติตลอดเวลาโดยใช้รหัสห้องกลางที่กำหนดไว้ล่วงหน้า
+            // ผู้ใช้งานไม่ต้องตั้งค่าหรือกรอกรหัสใดๆ เอง
+            activeCloudSyncKey = FIXED_CLOUD_SYNC_KEY;
+            updateCloudStatusUI(true);
+            syncDataOnline(true);
+
+            autoSyncIntervalId = setInterval(() => {
+                syncDataOnline(true);
+            }, 15000);
+
+            const storedStudents = safeLocalStorage.getItem('school_students_db');
+            if (storedStudents) {
+                try {
+                    students = JSON.parse(storedStudents);
+                    let updated = false;
+                    students.forEach(s => {
+                        if (s.id.startsWith("ST")) {
+                            s.id = s.id.replace(/^ST/, '');
+                            updated = true;
+                        }
+                    });
+                    if (updated) {
+                        safeLocalStorage.setItem('school_students_db', JSON.stringify(students));
+                    }
+                } catch (e) {
+                    students = JSON.parse(JSON.stringify(mockStudents));
+                }
+            } else {
+                students = JSON.parse(JSON.stringify(mockStudents));
+                safeLocalStorage.setItem('school_students_db', JSON.stringify(students));
+            }
+            ensureCoreStudentAccount();
+
+            const savedSession = safeSessionStorage.getItem('school_user_session');
+            if (savedSession) {
+                try {
+                    currentUser = JSON.parse(savedSession);
+                    setupUserView();
+                } catch (e) {
+                    showLoginScreen();
+                }
+            } else {
+                showLoginScreen();
+            }
+        });
+
+        function handleLogin(event) {
+            event.preventDefault();
+            const usernameInput = document.getElementById('login-username').value.trim();
+            const passwordInput = document.getElementById('login-password').value.trim();
+
+            let matchedUser = null;
+
+            if (usernameInput === 'admin' && passwordInput === 'admin123') {
+                matchedUser = { username: 'ผู้ดูแลระบบสูงสุด', role: 'ADMIN', studentId: null };
+            } 
+            else if (usernameInput === 'teacher' && passwordInput === 'teacher123') {
+                matchedUser = { username: 'คุณครูประจำชั้น (วิชาการ)', role: 'TEACHER', studentId: null };
+            } 
+            else {
+                const normalizedPass = passwordInput.replace(/-/g, '');
+                const cleanInputUsername = usernameInput.toLowerCase().replace(/^st/, '');
+
+                const foundStudent = students.find(s => {
+                    const cleanStudentId = s.id.toLowerCase().replace(/^st/, '');
+                    return (cleanStudentId === cleanInputUsername) && 
+                           (s.nationalId.replace(/-/g, '') === normalizedPass);
+                });
+
+                if (foundStudent) {
+                    matchedUser = { 
+                        username: foundStudent.name, 
+                        role: 'STUDENT', 
+                        studentId: foundStudent.id
+                    };
+                }
+            }
+
+            if (matchedUser) {
+                currentUser = matchedUser;
+                safeSessionStorage.setItem('school_user_session', JSON.stringify(currentUser));
+                setupUserView();
+                showToast("<i class='fa-solid fa-circle-check text-emerald-400'></i>", `เข้าสู่ระบบสำเร็จในฐานะ ${matchedUser.username}`);
+            } else {
+                showToast("<i class='fa-solid fa-circle-xmark text-rose-500'></i>", "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้องตามระบบฐานข้อมูล");
+            }
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            safeSessionStorage.removeItem('school_user_session');
+            showLoginScreen();
+            showToast("<i class='fa-solid fa-circle-info text-blue-400'></i>", "ออกจากระบบเรียบร้อยแล้ว");
+        }
+
+        function showLoginScreen() {
+            document.getElementById('login-container').classList.remove('hidden');
+            document.getElementById('login-container').classList.add('flex');
+            document.getElementById('main-app-container').classList.remove('flex');
+            document.getElementById('main-app-container').classList.add('hidden');
+        }
+
+        function setupUserView() {
+            document.getElementById('login-container').classList.remove('flex');
+            document.getElementById('login-container').classList.add('hidden');
+            
+            const mainApp = document.getElementById('main-app-container');
+            mainApp.classList.remove('hidden');
+            mainApp.classList.add('flex');
+
+            document.getElementById('user-display-name').textContent = currentUser.username;
+            
+            const roleBadge = document.getElementById('user-role-badge');
+            roleBadge.textContent = currentUser.role === 'ADMIN' ? 'ผู้ดูแลระบบ' : currentUser.role === 'TEACHER' ? 'คุณครู' : 'นักเรียน';
+            roleBadge.className = currentUser.role === 'ADMIN' ? 'bg-indigo-600 px-2 py-0.5 rounded text-[10px]' : currentUser.role === 'TEACHER' ? 'bg-emerald-600 px-2 py-0.5 rounded text-[10px]' : 'bg-amber-600 px-2 py-0.5 rounded text-[10px]';
+
+            const adminHeader = document.getElementById('admin-header');
+            const adminPortal = document.getElementById('admin-portal');
+            const studentPortal = document.getElementById('student-portal');
+
+            if (currentUser.role === 'ADMIN' || currentUser.role === 'TEACHER') {
+                adminHeader.classList.remove('hidden');
+                adminPortal.classList.remove('hidden');
+                studentPortal.classList.add('hidden');
+                filterAndRender();
+            } else if (currentUser.role === 'STUDENT') {
+                adminHeader.classList.add('hidden');
+                adminPortal.classList.add('hidden');
+                studentPortal.classList.remove('hidden');
+                renderStudentPortal();
+            }
+        }
+
+        // แสดงผลหน้าประวัติส่วนตัวและฟอร์มกรอกข้อมูล 3 แท็บของฝั่งนักเรียน
+        function renderStudentPortal() {
+            const student = students.find(s => s.id === currentUser.studentId);
+            const container = document.getElementById('student-self-content');
+            if (!student) {
+                container.innerHTML = `<p class="text-rose-500 text-center font-bold">ไม่พบประวัติของคุณในระบบกรุณาติดต่อครูผู้สอน</p>`;
+                return;
+            }
+
+            container.innerHTML = `
+                <div class="bg-white rounded-3xl shadow-lg border border-slate-100 overflow-hidden flex flex-col">
+                    <!-- เมนูแท็บฟอร์มสำหรับนักเรียน -->
+                    <div class="flex border-b border-slate-100 bg-slate-50 text-xs sm:text-sm font-semibold">
+                        <button type="button" onclick="switchStudentPortalTab('student-tab-student')" id="btn-student-tab-student" class="flex-1 py-4 text-center border-b-2 border-indigo-600 text-indigo-600 font-bold transition hover:bg-slate-100/50">
+                            <i class="fa-solid fa-user-graduate mr-1"></i> 1. ข้อมูลส่วนตัวของฉัน
+                        </button>
+                        <button type="button" onclick="switchStudentPortalTab('student-tab-family')" id="btn-student-tab-family" class="flex-1 py-4 text-center border-b-2 border-transparent text-slate-500 transition hover:bg-slate-100/50">
+                            <i class="fa-solid fa-user-tie mr-1"></i> 2. ข้อมูลครอบครัว
+                        </button>
+                        <button type="button" onclick="switchStudentPortalTab('student-tab-visit')" id="btn-student-tab-visit" class="flex-1 py-4 text-center border-b-2 border-transparent text-slate-500 transition hover:bg-slate-100/50">
+                            <i class="fa-solid fa-house-chimney mr-1"></i> 3. สภาพแวดล้อม & พิกัดบ้าน
+                        </button>
+                    </div>
+
+                    <!-- ฟอร์มข้อมูลของนักเรียน -->
+                    <form id="student-portal-form" onsubmit="handleStudentPortalSubmit(event)" class="p-6 space-y-6">
+                        
+                        <!-- แท็บที่ 1: ข้อมูลนักเรียน -->
+                        <div id="student-tab-student" class="space-y-4">
+                            <div class="flex flex-col sm:flex-row items-center gap-4 bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/50">
+                                <div class="relative w-20 h-20 bg-slate-200 rounded-full overflow-hidden border-2 border-white shadow-md flex items-center justify-center flex-shrink-0">
+                                    <img id="portal-photo-preview" src="${student.photo || ''}" alt="Student Profile" class="w-full h-full object-cover ${student.photo ? '' : 'hidden'}" onerror="this.classList.add('hidden'); document.getElementById('portal-photo-placeholder').classList.remove('hidden')">
+                                    <div id="portal-photo-placeholder" class="text-slate-400 text-3xl ${student.photo ? 'hidden' : ''}">
+                                        <i class="fa-solid fa-user"></i>
+                                    </div>
+                                </div>
+                                <div class="flex-grow text-center sm:text-left space-y-1">
+                                    <label class="block text-xs font-semibold text-indigo-900">รูปภาพประจำตัวของฉัน</label>
+                                    <input type="file" id="portal-student-photo" accept="image/*" onchange="handleImageUpload(event, 'portal-student-photo', 'portal-photo-preview', 'portal-photo-placeholder', 'portal-student-photo-base64')" class="hidden">
+                                    <input type="hidden" id="portal-student-photo-base64" value="${student.photo || ''}">
+                                    <div class="flex flex-wrap justify-center sm:justify-start gap-1.5 pt-1">
+                                        <label for="portal-student-photo" class="cursor-pointer bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1 shadow-sm">
+                                            <i class="fa-solid fa-image text-indigo-500"></i> เลือกรูปภาพใหม่
+                                        </label>
+                                        <button type="button" onclick="removePhoto('portal-photo-preview', 'portal-photo-placeholder', 'portal-student-photo-base64', 'portal-student-photo')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-100 px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1">
+                                            <i class="fa-solid fa-trash-can"></i> ลบรูป
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">รหัสนักเรียน <span class="text-red-500">*</span></label>
+                                    <input type="text" id="portal-student-id" required value="${student.id}" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono font-bold bg-white text-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">เลขบัตร ปชช. <span class="text-red-500">*</span></label>
+                                    <input type="text" id="portal-student-national-id" required value="${student.nationalId || ''}" oninput="formatNationalID(this)" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อ - นามสกุล <span class="text-red-500">*</span></label>
+                                    <input type="text" id="portal-student-name" required value="${student.name || ''}" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">เพศ <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-gender" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="ชาย" ${student.gender === 'ชาย' ? 'selected' : ''}>ชาย</option>
+                                        <option value="หญิง" ${student.gender === 'หญิง' ? 'selected' : ''}>หญิง</option>
+                                        <option value="อื่นๆ" ${student.gender === 'อื่นๆ' ? 'selected' : ''}>อื่นๆ</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ชั้นเรียน <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-class" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="ม.1" ${student.class === 'ม.1' ? 'selected' : ''}>ม.1</option>
+                                        <option value="ม.2" ${student.class === 'ม.2' ? 'selected' : ''}>ม.2</option>
+                                        <option value="ม.3" ${student.class === 'ม.3' ? 'selected' : ''}>ม.3</option>
+                                        <option value="ม.4" ${student.class === 'ม.4' ? 'selected' : ''}>ม.4</option>
+                                        <option value="ม.5" ${student.class === 'ม.5' ? 'selected' : ''}>ม.5</option>
+                                        <option value="ม.6" ${student.class === 'ม.6' ? 'selected' : ''}>ม.6</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">เลขที่ <span class="text-red-500">*</span></label>
+                                    <input type="number" id="portal-student-roll-no" min="1" required value="${student.rollNo || ''}" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">เกรดเฉลี่ย (GPA) <span class="text-red-500">*</span></label>
+                                    <input type="number" id="portal-student-gpa" step="0.01" min="0.00" max="4.00" required value="${student.gpa || ''}" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-slate-50 font-bold text-indigo-700">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">กรุ๊ปเลือด <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-blood-group" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="A" ${student.bloodGroup === 'A' ? 'selected' : ''}>A</option>
+                                        <option value="B" ${student.bloodGroup === 'B' ? 'selected' : ''}>B</option>
+                                        <option value="AB" ${student.bloodGroup === 'AB' ? 'selected' : ''}>AB</option>
+                                        <option value="O" ${student.bloodGroup === 'O' ? 'selected' : ''}>O</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ส่วนสูง (ซม.) <span class="text-red-500">*</span></label>
+                                    <input type="number" id="portal-student-height" min="50" max="250" required value="${student.height || ''}" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">น้ำหนัก (กก.) <span class="text-red-500">*</span></label>
+                                    <input type="number" id="portal-student-weight" min="10" max="200" required value="${student.weight || ''}" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ระยะทางมา รร. (กม.) <span class="text-red-500">*</span></label>
+                                    <input type="number" id="portal-student-distance" step="0.1" min="0" required value="${student.distanceToSchool || ''}" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">โรคประจำตัว / การแพ้ยา (ถ้ามี)</label>
+                                    <input type="text" id="portal-student-congenital-disease" value="${student.congenitalDisease || ''}" placeholder="ระบุโรคประจำตัวหรือสิ่งทีแพ้ ถ้าไม่มีให้เว้นว่าง" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">สภาพจิตใจโดยรวมของฉัน <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-mental-state" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="ปกติ" ${student.mentalState === 'ปกติ' ? 'selected' : ''}>ปกติ / ร่าเริงตามช่วงวัย</option>
+                                        <option value="เครียด" ${student.mentalState === 'เครียด' ? 'selected' : ''}>เครียดบ่อย / มีความวิตกกังวลสูง</option>
+                                        <option value="ซึมเศร้า" ${student.mentalState === 'ซึมเศร้า' ? 'selected' : ''}>ซึมเศร้า / เก็บตัวเงียบผิดปกติ</option>
+                                        <option value="ต้องการดูแล" ${student.mentalState === 'ต้องการดูแล' ? 'selected' : ''}>ต้องการคำปรึกษาและการเยียวยาพิเศษ</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">เบอร์โทรศัพท์ของฉัน</label>
+                                    <input type="tel" id="portal-student-phone" value="${student.phone || ''}" placeholder="เช่น 0812345678" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">อีเมลติดต่อของฉัน</label>
+                                    <input type="email" id="portal-student-email" value="${student.email || ''}" placeholder="เช่น student@school.ac.th" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- แท็บที่ 2: ข้อมูลผู้ปกครอง & ครอบครัว -->
+                        <div id="student-tab-family" class="space-y-4 hidden">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-indigo-50/30 p-4 rounded-xl border border-indigo-100/50">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อ - นามสกุล บิดา</label>
+                                    <input type="text" id="portal-student-father-name" value="${student.fatherName || ''}" placeholder="ระบุชื่อ-นามสกุลบิดา" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อ - นามสกุล มารดา</label>
+                                    <input type="text" id="portal-student-mother-name" value="${student.motherName || ''}" placeholder="ระบุชื่อ-นามสกุลมารดา" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ชื่อผู้ปกครองผู้ดูแล <span class="text-red-500">*</span></label>
+                                    <input type="text" id="portal-student-guardian" required value="${student.guardian || ''}" placeholder="ระบุชื่อ-นามสกุลผู้ปกครอง" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ความสัมพันธ์กับนักเรียน <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-guardian-relation" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="บิดา" ${student.guardianRelation === 'บิดา' ? 'selected' : ''}>บิดา</option>
+                                        <option value="มารดา" ${student.guardianRelation === 'มารดา' ? 'selected' : ''}>มารดา</option>
+                                        <option value="ปู่ / ย่า / ตา / ยาย" ${student.guardianRelation === 'ปู่ / ย่า / ตา / ยาย' ? 'selected' : ''}>ปู่ / ย่า / ตา / ยาย</option>
+                                        <option value="ลุง / ป้า / น้า / อา" ${student.guardianRelation === 'ลุง / ป้า / น้า / อา' ? 'selected' : ''}>ลุง / ป้า / น้า / อา</option>
+                                        <option value="พี่สาว / พี่ชาย" ${student.guardianRelation === 'พี่สาว / พี่ชาย' ? 'selected' : ''}>พี่สาว / พี่ชาย</option>
+                                        <option value="อื่นๆ" ${student.guardianRelation === 'อื่นๆ' ? 'selected' : ''}>อื่นๆ</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">เบอร์โทรศัพท์ผู้ปกครอง <span class="text-red-500">*</span></label>
+                                    <input type="tel" id="portal-student-guardian-phone" required value="${student.guardianPhone || ''}" placeholder="เช่น 0891234567" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-semibold">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-100 pt-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">เลขบัตร ปชช. ผู้ปกครอง <span class="text-red-500">*</span></label>
+                                    <input type="text" id="portal-student-guardian-id" required value="${student.guardianId || ''}" placeholder="X-XXXX-XXXXX-XX-X" oninput="formatNationalID(this)" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">อาชีพผู้ปกครอง <span class="text-red-500">*</span></label>
+                                    <input type="text" id="portal-student-guardian-occupation" required value="${student.guardianOccupation || ''}" placeholder="เช่น รับจ้างทั่วไป, ค้าขาย" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">รายได้ผู้ปกครองต่อเดือน (บาท) <span class="text-red-500">*</span></label>
+                                    <input type="number" id="portal-student-guardian-income" required value="${student.guardianIncome || ''}" placeholder="ระบุตัวเลขรายได้ เช่น 15000" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">สถานะครอบครัวบิดามารดา <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-marital-status" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="อยู่ร่วมกัน" ${student.familyStatus === 'อยู่ร่วมกัน' ? 'selected' : ''}>อยู่ร่วมกัน (รักกันดี)</option>
+                                        <option value="แยกกันอยู่" ${student.familyStatus === 'แยกกันอยู่' ? 'selected' : ''}>แยกกันอยู่ชั่วคราว</option>
+                                        <option value="หย่าร้าง" ${student.familyStatus === 'หย่าร้าง' ? 'selected' : ''}>หย่าร้างโดยนิตินัย/พฤตินัย</option>
+                                        <option value="บิดาถึงแก่กรรม" ${student.familyStatus === 'บิดาถึงแก่กรรม' ? 'selected' : ''}>บิดาถึงแก่กรรม</option>
+                                        <option value="มารดาถึงแก่กรรม" ${student.familyStatus === 'มารดาถึงแก่กรรม' ? 'selected' : ''}>มารดาถึงแก่กรรม</option>
+                                        <option value="ทั้งคู่ถึงแก่กรรม" ${student.familyStatus === 'ทั้งคู่ถึงแก่กรรม' ? 'selected' : ''}>บิดาและมารดาถึงแก่กรรม</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">จำนวนพี่น้องร่วมสายเลือด (คน) <span class="text-red-500">*</span></label>
+                                    <input type="number" id="portal-student-siblings" min="0" required value="${student.siblingsCount || '0'}" placeholder="รวมตัวนักเรียนด้วย" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">พฤติกรรมขณะอยู่บ้านของนักเรียน <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-behavior" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="เรียบร้อย เชื่อฟังบิดามารดาดี" ${student.behavior === 'เรียบร้อย เชื่อฟังบิดามารดาดี' ? 'selected' : ''}>เรียบร้อย เชื่อฟังบิดามารดาดี</option>
+                                        <option value="ช่วยเหลืองานบ้านและครอบครัวอย่างขยันขันแข็ง" ${student.behavior === 'ช่วยเหลืองานบ้านและครอบครัวอย่างขยันขันแข็ง' ? 'selected' : ''}>ช่วยเหลืองานบ้านและครอบครัวอย่างขยันขันแข็ง</option>
+                                        <option value="ชอบเก็บตัว/พูดน้อย/ไม่ค่อยสุงสิงกับคนในบ้าน" ${student.behavior === 'ชอบเก็บตัว/พูดน้อย/ไม่ค่อยสุงสิงกับคนในบ้าน' ? 'selected' : ''}>ชอบเก็บตัว/พูดน้อย/ไม่ค่อยสุงสิงกับคนในบ้าน</option>
+                                        <option value="ติดโทรศัพท์มือถือ/เล่นเกมมากเกินไป" ${student.behavior === 'ติดโทรศัพท์มือถือ/เล่นเกมมากเกินไป' ? 'selected' : ''}>ติดโทรศัพท์มือถือ/เล่นเกมมากเกินไป</option>
+                                        <option value="อารมณ์ร้อน/ดื้อดึงไม่ฟังคำตักเตือน" ${student.behavior === 'อารมณ์ร้อน/ดื้อดึงไม่ฟังคำตักเตือน' ? 'selected' : ''}>อารมณ์ร้อน/ดื้อดึงไม่ฟังคำตักเตือน</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">คำอธิบายพฤติกรรมเพิ่มเติม <span class="text-red-500">*</span></label>
+                                    <input type="text" id="portal-student-behavior-detail" required value="${student.behaviorDetail || ''}" placeholder="ระบุกิจกรรมที่ชอบทำตอนอยู่ที่บ้าน" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ฉันพบเจอปัญหาสำคัญในชีวิตหรือไม่ <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-has-problem" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="ไม่มีปัญหาใดๆ ร้ายแรง" ${student.hasProblem === 'ไม่มีปัญหาใดๆ ร้ายแรง' ? 'selected' : ''}>ไม่มีปัญหาใดๆ ร้ายแรง (ใช้ชีวิตได้ปกติ)</option>
+                                        <option value="มีปัญหาขัดสนด้านทุนการศึกษาและค่าครองชีพ" ${student.hasProblem === 'มีปัญหาขัดสนด้านทุนการศึกษาและค่าครองชีพ' ? 'selected' : ''}>มีปัญหาขัดสนด้านทุนการศึกษาและค่าครองชีพ</option>
+                                        <option value="มีปัญหาครอบครัวแตกร้าวหรือขาดความอบอุ่น" ${student.hasProblem === 'มีปัญหาครอบครัวแตกร้าวหรือขาดความอบอุ่น' ? 'selected' : ''}>มีปัญหาครอบครัวแตกร้าวหรือขาดความอบอุ่น</option>
+                                        <option value="มีปัญหาทางด้านการเรียน สมาธิสั้น หรือวิชาที่ยาก" ${student.hasProblem === 'มีปัญหาทางด้านการเรียน สมาธิสั้น หรือวิชาที่ยาก' ? 'selected' : ''}>มีปัญหาทางด้านการเรียน สมาธิสั้น หรือวิชาที่ยาก</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">คำอธิบายรายละเอียดปัญหาความช่วยเหลือต้องการ <span class="text-red-500">*</span></label>
+                                    <input type="text" id="portal-student-problem-detail" required value="${student.problemDetail || ''}" placeholder="ระบุสิ่งที่ต้องการรับการช่วยเหลือ" class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- แท็บที่ 3: ข้อมูลที่อยู่อาศัย & เยี่ยมบ้าน -->
+                        <div id="student-tab-visit" class="space-y-4">
+                            <div class="flex flex-col sm:flex-row items-center gap-4 bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
+                                <div class="relative w-40 h-24 bg-slate-200 rounded-lg overflow-hidden border-2 border-white shadow-md flex items-center justify-center flex-shrink-0">
+                                    <img id="portal-home-photo-preview" src="${student.homePhoto || ''}" alt="Home Visit" class="w-full h-full object-cover ${student.homePhoto ? '' : 'hidden'}" onerror="this.classList.add('hidden'); document.getElementById('portal-home-photo-placeholder').classList.remove('hidden')">
+                                    <div id="portal-home-photo-placeholder" class="text-slate-400 text-2xl flex flex-col items-center ${student.homePhoto ? 'hidden' : ''}">
+                                        <i class="fa-solid fa-house-circle-check"></i>
+                                        <span class="text-[10px] mt-1">ยังไม่ได้แนบรูป</span>
+                                    </div>
+                                </div>
+                                <div class="flex-grow text-center sm:text-left space-y-1">
+                                    <label class="block text-xs font-semibold text-emerald-900">รูปถ่ายบ้านของฉัน (ให้เห็นภายนอกตัวบ้าน)</label>
+                                    <input type="file" id="portal-student-home-photo" accept="image/*" onchange="handleImageUpload(event, 'portal-student-home-photo', 'portal-home-photo-preview', 'portal-home-photo-placeholder', 'portal-student-home-photo-base64')" class="hidden">
+                                    <input type="hidden" id="portal-student-home-photo-base64" value="${student.homePhoto || ''}">
+                                    <div class="flex flex-wrap justify-center sm:justify-start gap-1.5 pt-1">
+                                        <label for="portal-student-home-photo" class="cursor-pointer bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1 shadow-sm">
+                                            <i class="fa-solid fa-camera text-emerald-600"></i> เลือกรูปภาพบ้านของฉัน
+                                        </label>
+                                        <button type="button" onclick="removePhoto('portal-home-photo-preview', 'portal-home-photo-placeholder', 'portal-student-home-photo-base64', 'portal-student-home-photo')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-100 px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1">
+                                            <i class="fa-solid fa-trash-can"></i> ลบรูป
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">สถานะที่อยู่อาศัย <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-residence" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="บ้านตนเอง" ${student.residenceStatus === 'บ้านตนเอง' ? 'selected' : ''}>บ้านของตนเอง (ไม่มีภาระผูกพัน)</option>
+                                        <option value="บ้านเช่า" ${student.residenceStatus === 'บ้านเช่า' ? 'selected' : ''}>บ้านเช่า / หอพักนอก</option>
+                                        <option value="อาศัยญาติอยู่" ${student.residenceStatus === 'อาศัยญาติอยู่' ? 'selected' : ''}>อาศัยผู้อื่น / อาศัยอยู่กับญาติ</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">สภาพของโครงสร้างสิ่งปลูกสร้างบ้าน <span class="text-red-500">*</span></label>
+                                    <select id="portal-student-house-condition" required class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white">
+                                        <option value="มั่นคงแข็งแรงดี" ${student.houseCondition === 'มั่นคงแข็งแรงดี' ? 'selected' : ''}>มั่นคง แข็งแรงและปลอดภัยดี</option>
+                                        <option value="ชำรุดทรุดโทรม" ${student.houseCondition === 'ชำรุดทรุดโทรม' ? 'selected' : ''}>ชำรุด ทรุดโทรมบางส่วน</option>
+                                        <option value="ทรุดโทรมมาก/ไม่ปลอดภัย" ${student.houseCondition === 'ทรุดโทรมมาก/ไม่ปลอดภัย' ? 'selected' : ''}>ทรุดโทรมมาก / อยู่ในสภาพไม่ปลอดภัย</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">ที่อยู่ตามพิกัดแผนที่อย่างละเอียด <span class="text-red-500">*</span></label>
+                                <textarea id="portal-student-address" required rows="2" placeholder="ระบุ บ้านเลขที่, ถนน, หมู่บ้าน, ตำบล, อำเภอ, จังหวัด และจุดสังเกตเพื่อเข้าเยี่ยมบ้าน..." class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none">${student.address || ''}</textarea>
+                            </div>
+
+                            <!-- ส่วนพิกัดแผนที่ GPS ค้นหาพิกัดบ้านตนเองความแม่นยำสูง (High Accuracy) -->
+                            <div class="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/50 space-y-2">
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">
+                                    <i class="fa-solid fa-location-dot text-indigo-600 mr-1"></i> พิกัด GPS บ้านของฉัน (ละติจูด, ลองจิจูด)
+                                </label>
+                                <div class="flex flex-col sm:flex-row gap-2">
+                                    <input type="text" id="portal-student-gps" oninput="handleManualGpsInput('portal-student-gps', 'portal-map')" value="${student.gps || ''}" placeholder="กดดึงพิกัดเพื่อสืบค้นหาพิกัดความละเอียดสูงผ่านโทรศัพท์มือถือ" class="flex-grow px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm bg-white font-mono font-bold text-slate-700">
+                                    <div class="flex gap-1">
+                                        <button type="button" id="btn-portal-gps" onclick="getCurrentLocation('portal-student-gps', 'portal-gps-accuracy-info', 'portal-map')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1 shadow-sm">
+                                            <i class="fa-solid fa-location-crosshairs"></i> ดึงตำแหน่งจริง
+                                        </button>
+                                    </div>
+                                </div>
+                                <div id="portal-gps-accuracy-info" class="text-[11px] font-semibold hidden flex items-center gap-1"></div>
+                                
+                                <!-- แผนที่ Interactive สำหรับนักเรียนตรวจตำแหน่งตัวเอง -->
+                                <div id="portal-map" class="h-48 w-full rounded-xl border border-slate-200 mt-2 hidden overflow-hidden relative"></div>
+                                <p class="text-[10px] text-slate-400">แนะนำให้เปิดหน้าจอนี้ผ่านโทรศัพท์มือถือขณะอยู่ที่บ้าน เพื่อลงทะเบียนพิกัดตำแหน่งเข้าสู่ระบบแผนที่เยี่ยมบ้านของโรงเรียนอย่างแม่นยำที่สุดครับ</p>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">กิจกรรมงานบ้านที่นักเรียนช่วยผู้ปกครองทำเป็นประจำ <span class="text-red-500">*</span></label>
+                                    <textarea id="portal-student-home-chores" required rows="2" placeholder="เช่น กวาดบ้าน ถูบ้าน ล้างจาน ช่วยเลี้ยงน้อง..." class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none">${student.homeChores || ''}</textarea>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-600 mb-1">ปัญหาหรืออุปสรรคในการเดินทางมาโรงเรียนที่ต้องการแจ้งคุณครู</label>
+                                    <textarea id="portal-student-problems" rows="2" placeholder="เช่น ไม่มีรถส่วนตัวเดินทาง หรือห่างไกลชุมชน..." class="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none">${student.studentProblems || ''}</textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- แถบปุ่มส่งผลการกรอกของนักเรียน -->
+                        <div class="pt-4 border-t border-slate-100 flex justify-between items-center">
+                            <span class="text-xs text-rose-500 font-semibold">* จำเป็นต้องตรวจสอบข้อมูลให้ครบถ้วนก่อนบันทึก</span>
+                            <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl font-bold transition flex items-center gap-2 shadow-lg shadow-indigo-100">
+                                <i class="fa-solid fa-floppy-disk"></i> บันทึกข้อมูลและประวัติของฉัน
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `;
+            switchStudentPortalTab('student-tab-student');
+            
+            // ให้วาดแผนที่ Leaflet ทันทีหลังจากสร้าง HTML เรียบร้อยแล้วหากเคยบันทึกค่า GPS ไว้แล้ว
+            setTimeout(() => {
+                if (student.gps) {
+                    renderLeafletMap('portal-map', student.gps, 'PORTAL');
+                }
+            }, 100);
+        }
+
+        function switchStudentPortalTab(targetTabId) {
+            const tabs = ['student-tab-student', 'student-tab-family', 'student-tab-visit'];
+            tabs.forEach(tabId => {
+                const tabEl = document.getElementById(tabId);
+                const tabBtn = document.getElementById(`btn-${tabId}`);
+                if (tabEl && tabBtn) {
+                    if (tabId === targetTabId) {
+                        tabEl.classList.remove('hidden');
+                        tabBtn.classList.add('border-indigo-600', 'text-indigo-600', 'font-bold');
+                        tabBtn.classList.remove('border-transparent', 'text-slate-500');
+                        
+                        // ปรับขนาดของแผนที่ Leaflet ในหน้าต่างที่ถูกซ่อนไว้ก่อนหน้านี้ให้ทำงานได้ถูกต้อง
+                        if (tabId === 'student-tab-visit') {
+                            setTimeout(() => {
+                                if (portalMapInstance) {
+                                    portalMapInstance.invalidateSize();
+                                }
+                            }, 50);
+                        }
+                    } else {
+                        tabEl.classList.add('hidden');
+                        tabBtn.classList.remove('border-indigo-600', 'text-indigo-600', 'font-bold');
+                        tabBtn.classList.add('border-transparent', 'text-slate-500');
+                    }
+                }
+            });
+        }
+
+        // ----------------- ระบบแผนที่ Interactive & จับสัญญาณ GPS ความแม่นยำสูง -----------------
+        
+        // ฟังก์ชันล้าง/รีเซ็ตแผนที่ก่อนโหลดแผนที่ใหม่
+        function destroyMapInstance(type) {
+            if (type === 'FORM' && formMapInstance) {
+                formMapInstance.remove();
+                formMapInstance = null;
+                formMapMarker = null;
+            }
+            if (type === 'PORTAL' && portalMapInstance) {
+                portalMapInstance.remove();
+                portalMapInstance = null;
+                portalMapMarker = null;
+            }
+            if (type === 'DETAIL' && detailMapInstance) {
+                detailMapInstance.remove();
+                detailMapInstance = null;
+                detailMapMarker = null;
+            }
+        }
+
+        // วาดแผนที่ Leaflet ลงบนแผนที่จริง
+        function renderLeafletMap(containerId, gpsCoords, type) {
+            if (!gpsCoords) return;
+            const parts = gpsCoords.split(',');
+            if (parts.length !== 2) return;
+            
+            const lat = parseFloat(parts[0].trim());
+            const lon = parseFloat(parts[1].trim());
+            if (isNaN(lat) || isNaN(lon)) return;
+
+            const mapContainer = document.getElementById(containerId);
+            if (mapContainer) {
+                mapContainer.classList.remove('hidden');
+            }
+
+            try {
+                let mapInst = type === 'FORM' ? formMapInstance : type === 'PORTAL' ? portalMapInstance : detailMapInstance;
+                let markerInst = type === 'FORM' ? formMapMarker : type === 'PORTAL' ? portalMapMarker : detailMapMarker;
+
+                if (!mapInst) {
+                    // หากยังไม่มีแผนที่ ให้สร้างขึ้นมาใหม่
+                    mapInst = L.map(containerId).setView([lat, lon], 16);
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '&copy; OpenStreetMap'
+                    }).addTo(mapInst);
+
+                    markerInst = L.marker([lat, lon], { draggable: (type !== 'DETAIL') }).addTo(mapInst);
+                    
+                    // หากขยับ Marker ให้ทำการอัปเดตข้อมูลพิกัดลงในช่อง Input โดยอัตโนมัติ
+                    if (type !== 'DETAIL') {
+                        markerInst.on('dragend', function (e) {
+                            const newPos = markerInst.getLatLng();
+                            const newCoordsStr = `${newPos.lat.toFixed(6)}, ${newPos.lng.toFixed(6)}`;
+                            
+                            if (type === 'FORM') {
+                                document.getElementById('student-gps').value = newCoordsStr;
+                            } else if (type === 'PORTAL') {
+                                document.getElementById('portal-student-gps').value = newCoordsStr;
+                            }
+                            showToast("<i class='fa-solid fa-map-pin text-indigo-400'></i>", "ปรับตำแหน่งปักหมุดบนแผนที่เรียบร้อย");
+                        });
+                    }
+
+                    if (type === 'FORM') {
+                        formMapInstance = mapInst;
+                        formMapMarker = markerInst;
+                    } else if (type === 'PORTAL') {
+                        portalMapInstance = mapInst;
+                        portalMapMarker = markerInst;
+                    } else {
+                        detailMapInstance = mapInst;
+                        detailMapMarker = markerInst;
+                    }
+                } else {
+                    // หากแผนที่เดิมมีอยู่แล้ว ให้เลื่อนพิกัดไปยังจุดใหม่
+                    mapInst.setView([lat, lon], 16);
+                    markerInst.setLatLng([lat, lon]);
+                }
+                
+                // สั่งประมวลผลขนาดเพื่อแก้ไขอาการแผนที่แสดงผลแหว่งชั่วคราว
+                setTimeout(() => {
+                    mapInst.invalidateSize();
+                }, 100);
+
+            } catch (err) {
+                console.error("Error drawing map:", err);
+            }
+        }
+
+        // ดักจับการพิมพ์พิกัดด้วยตนเอง เพื่อนำไปวาดแผนที่แบบสดทันที
+        function handleManualGpsInput(inputId, mapContainerId) {
+            const gpsVal = document.getElementById(inputId).value.trim();
+            const mapType = inputId.includes('portal') ? 'PORTAL' : 'FORM';
+            
+            if (gpsVal && gpsVal.split(',').length === 2) {
+                renderLeafletMap(mapContainerId, gpsVal, mapType);
+            } else {
+                const mapContainer = document.getElementById(mapContainerId);
+                if (mapContainer) {
+                    mapContainer.classList.add('hidden');
+                }
+                destroyMapInstance(mapType);
+            }
+        }
+
+        // ระบบจับพิกัดผ่าน Mobile GPS Hardware พร้อมระบบสำรองอัตโนมัติ 3 ระดับ
+        function getCurrentLocation(inputId, accuracyInfoId, mapContainerId) {
+            const accuracyDiv = document.getElementById(accuracyInfoId);
+            const mapType = inputId.includes('portal') ? 'PORTAL' : 'FORM';
+            
+            if (accuracyDiv) {
+                accuracyDiv.classList.remove('hidden');
+                accuracyDiv.className = "text-[11px] font-semibold text-yellow-600 flex items-center gap-1 bg-yellow-50 p-2 rounded-lg border border-yellow-100 mt-1";
+                accuracyDiv.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> กำลังตรวจจับคลื่นสัญญาณดาวเทียม GPS ของอุปกรณ์ (ขั้นที่ 1)...`;
+            }
+
+            // ตัวเลือกสำหรับการค้นหาพิกัดดาวเทียมโดยตรง
+            const gpsOptions = {
+                enableHighAccuracy: true,  // เรียกชิป GPS ดาวเทียมจริง
+                timeout: 6000,             // จำกัดระยะเวลารอ 6 วินาทีเพื่อไม่ให้หน้าจอค้างหากอยู่ใต้อาคาร
+                maximumAge: 0              // ไม่ใช้แคชพิกัดเก่า ดึงค่าพิกัดปัจจุบันเท่านั้น
+            };
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        successCoords(position, "ดาวเทียม GPS จริง");
+                    },
+                    (error) => {
+                        console.warn("Satellite GPS failed or timed out. Switching to network triangulation (Stage 2)...", error);
+                        if (accuracyDiv) {
+                            accuracyDiv.className = "text-[11px] font-semibold text-amber-600 flex items-center gap-1 bg-amber-50 p-2 rounded-lg border border-amber-100 mt-1";
+                            accuracyDiv.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> สัญญาณดาวเทียมอับทึบ กำลังประมวลผลพิกัดผ่านเครือข่ายมือถือ/Wi-Fi (ขั้นที่ 2)...`;
+                        }
+
+                        navigator.geolocation.getCurrentPosition(
+                            (position) => {
+                                successCoords(position, "เสาส่งสัญญาณ Wi-Fi/เครือข่าย");
+                            },
+                            (error2) => {
+                                console.warn("Network geolocation failed. Accessing IP Geolocation API fallback (Stage 3)...", error2);
+                                if (accuracyDiv) {
+                                    accuracyDiv.className = "text-[11px] font-semibold text-indigo-600 flex items-center gap-1 bg-indigo-50 p-2 rounded-lg border border-indigo-100 mt-1";
+                                    accuracyDiv.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> เบราว์เซอร์จำกัดสิทธิ์ ค้นหาตำแหน่งสำรองผ่านอินเทอร์เน็ตเซิร์ฟเวอร์ IP (ขั้นที่ 3)...`;
+                                }
+
+                                fetch('https://ipapi.co/json/')
+                                    .then(response => response.json())
+                                    .then(data => {
+                                        if (data.latitude && data.longitude) {
+                                            const ipGeoPosition = {
+                                                coords: {
+                                                    latitude: data.latitude,
+                                                    longitude: data.longitude,
+                                                    accuracy: 1200 // ค่าความคลาดเคลื่อนโดยประมาณของโครงข่าย IP
+                                                }
+                                            };
+                                            successCoords(ipGeoPosition, "พิกัดเสาสัญญาณโครงข่ายอินเทอร์เน็ต (IP-Geo)");
+                                        } else {
+                                            failAll("ระบบสัญญาณเครือข่ายขัดข้อง");
+                                        }
+                                    })
+                                    .catch(errFetch => {
+                                        console.error("IP Geo fallback failed", errFetch);
+                                        failAll("ขัดข้องทางโครงข่ายสัญญาณ");
+                                    });
+                            },
+                            { enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 }
+                        );
+                    },
+                    gpsOptions
+                );
+            } else {
+                failAll("เบราว์เซอร์ไม่รองรับระบบ GPS");
+            }
+
+            function successCoords(position, methodUsed) {
+                const lat = position.coords.latitude.toFixed(6);
+                const lon = position.coords.longitude.toFixed(6);
+                const accuracy = position.coords.accuracy.toFixed(1);
+                const coordsStr = `${lat}, ${lon}`;
+
+                document.getElementById(inputId).value = coordsStr;
+                
+                if (accuracyDiv) {
+                    if (accuracy <= 15) {
+                        accuracyDiv.className = "text-[11px] font-semibold text-emerald-600 flex items-center gap-1 bg-emerald-50 p-2 rounded-lg border border-emerald-100 mt-1";
+                        accuracyDiv.innerHTML = `<i class="fa-solid fa-circle-check text-sm"></i> ตรวจจับตำแหน่งโดย ${methodUsed} มีความแม่นยำสูง (± ${accuracy} ม.)`;
+                    } else if (accuracy <= 100) {
+                        accuracyDiv.className = "text-[11px] font-semibold text-indigo-600 flex items-center gap-1 bg-indigo-50 p-2 rounded-lg border border-indigo-100 mt-1";
+                        accuracyDiv.innerHTML = `<i class="fa-solid fa-circle-check text-sm"></i> ตรวจจับตำแหน่งโดย ${methodUsed} สำเร็จ (± ${accuracy} ม.)`;
+                    } else {
+                        accuracyDiv.className = "text-[11px] font-semibold text-indigo-700 flex items-center gap-1 bg-indigo-100/50 p-2 rounded-lg border border-indigo-200 mt-1";
+                        accuracyDiv.innerHTML = `<i class="fa-solid fa-circle-info text-sm"></i> ปักหมุดบริเวณใกล้เคียงด้วย ${methodUsed} สำเร็จ (คุณสามารถลากขยับหมุดสีฟ้าบนแผนที่เพื่อระบุหลังคาบ้านจริงเพิ่มเติมได้)`;
+                    }
+                }
+                
+                showToast("<i class='fa-solid fa-circle-check text-emerald-400'></i>", `ดึงพิกัดตำแหน่งสำเร็จผ่าน ${methodUsed}`);
+                renderLeafletMap(mapContainerId, coordsStr, mapType);
+            }
+
+            function failAll(reason) {
+                showToast("<i class='fa-solid fa-circle-exclamation text-rose-500'></i>", `ดึงตำแหน่งไม่สำเร็จ: ${reason}`);
+                if (accuracyDiv) {
+                    accuracyDiv.className = "text-[11px] font-semibold text-rose-500 flex items-center gap-1 bg-rose-50 p-2 rounded-lg border border-rose-100 mt-1";
+                    accuracyDiv.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> ดึงพิกัดไม่สำเร็จ (${reason}) คุณสามารถปักหมุดด้วยตนเองโดยการลากหมุดบนแผนที่`;
+                }
+            }
+        }
+
+        // ----------------- การจัดการส่งข้อมูลฟอร์มนักเรียน -----------------
+
+        async function handleStudentPortalSubmit(event) {
+            event.preventDefault();
+
+            const oldStudentId = currentUser.studentId;
+            const index = students.findIndex(s => s.id === oldStudentId);
+            if (index === -1) return;
+
+            const newStudentId = document.getElementById('portal-student-id').value.trim();
+            if (!newStudentId) {
+                showToast("<i class='fa-solid fa-circle-exclamation text-rose-500'></i>", "กรุณากรอกรหัสนักเรียน");
+                return;
+            }
+
+            if (newStudentId !== oldStudentId && students.some(s => s.id === newStudentId)) {
+                showToast("<i class='fa-solid fa-triangle-exclamation text-yellow-500'></i>", "รหัสนักเรียนใหม่นี้มีอยู่แล้วในระบบ");
+                return;
+            }
+
+            const nationalId = document.getElementById('portal-student-national-id').value.trim();
+            const name = document.getElementById('portal-student-name').value.trim();
+            const gender = document.getElementById('portal-student-gender').value;
+            const className = document.getElementById('portal-student-class').value;
+            const rollNo = parseInt(document.getElementById('portal-student-roll-no').value) || '';
+            const gpa = parseFloat(document.getElementById('portal-student-gpa').value) || 0.00;
+
+            const bloodGroup = document.getElementById('portal-student-blood-group').value;
+            const height = parseInt(document.getElementById('portal-student-height').value) || '';
+            const weight = parseInt(document.getElementById('portal-student-weight').value) || '';
+            const distanceToSchool = parseFloat(document.getElementById('portal-student-distance').value) || 0;
+            const congenitalDisease = document.getElementById('portal-student-congenital-disease').value.trim();
+            const mentalState = document.getElementById('portal-student-mental-state').value;
+            const phone = document.getElementById('portal-student-phone').value.trim();
+            const email = document.getElementById('portal-student-email').value.trim();
+
+            const fatherName = document.getElementById('portal-student-father-name').value.trim();
+            const motherName = document.getElementById('portal-student-mother-name').value.trim();
+
+            const guardian = document.getElementById('portal-student-guardian').value.trim();
+            const guardianRelation = document.getElementById('portal-student-guardian-relation').value;
+            const guardianPhone = document.getElementById('portal-student-guardian-phone').value.trim();
+            const guardianId = document.getElementById('portal-student-guardian-id').value.trim();
+            const guardianOccupation = document.getElementById('portal-student-guardian-occupation').value.trim();
+            const guardianIncome = parseFloat(document.getElementById('portal-student-guardian-income').value) || 0;
+            const familyStatus = document.getElementById('portal-student-marital-status').value;
+            const siblingsCount = parseInt(document.getElementById('portal-student-siblings').value) || 0;
+
+            const behavior = document.getElementById('portal-student-behavior').value;
+            const behaviorDetail = document.getElementById('portal-student-behavior-detail').value.trim();
+            const hasProblem = document.getElementById('portal-student-has-problem').value;
+            const problemDetail = document.getElementById('portal-student-problem-detail').value.trim();
+
+            const residenceStatus = document.getElementById('portal-student-residence').value;
+            const houseCondition = document.getElementById('portal-student-house-condition').value;
+            const address = document.getElementById('portal-student-address').value.trim();
+            const homeChores = document.getElementById('portal-student-home-chores').value.trim();
+            const studentProblems = document.getElementById('portal-student-problems').value.trim();
+            const gps = document.getElementById('portal-student-gps').value.trim();
+
+            const photo = document.getElementById('portal-student-photo-base64').value;
+            const homePhoto = document.getElementById('portal-student-home-photo-base64').value;
+
+            if (nationalId.replace(/-/g, '').length !== 13) {
+                showToast("<i class='fa-solid fa-circle-exclamation text-rose-500'></i>", "กรุณากรอกเลขบัตรประชาชนให้ครบ 13 หลัก");
+                return;
+            }
+            if (guardianId.replace(/-/g, '').length !== 13) {
+                showToast("<i class='fa-solid fa-circle-exclamation text-rose-500'></i>", "กรุณากรอกเลขบัตรประชาชนผู้ปกครองให้ครบ 13 หลัก");
+                return;
+            }
+
+            students[index] = {
+                id: newStudentId,
+                nationalId, name, gender, class: className, rollNo, gpa,
+                bloodGroup, height, weight, distanceToSchool, congenitalDisease, mentalState, phone, email,
+                fatherName, motherName,
+                guardian, guardianRelation, guardianPhone, guardianId, guardianOccupation, guardianIncome, familyStatus, siblingsCount,
+                behavior, behaviorDetail, hasProblem, problemDetail,
+                residenceStatus, houseCondition, address, homeChores, studentProblems, gps,
+                photo, homePhoto
+            };
+
+            saveAndRefresh();
+            
+            if (activeCloudSyncKey) {
+                const pushed = await pushDataToCloud();
+                if (pushed) {
+                    showToast("<i class='fa-solid fa-cloud-arrow-up text-emerald-400'></i>", "อัปเดตประวัติและซิงค์ข้อมูลขึ้นคลาวด์ออนไลน์สำเร็จ!");
+                } else {
+                    showToast("<i class='fa-solid fa-triangle-exclamation text-amber-500'></i>", "เซฟลงเครื่องสำเร็จ แต่เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ข้อมูลจะซิงค์ภายหลัง");
+                }
+            } else {
+                showToast("<i class='fa-solid fa-circle-check text-emerald-400'></i>", "บันทึกประวัตินักเรียนและพิกัดที่อยู่อาศัยแบบออฟไลน์สำเร็จ!");
+            }
+            
+            currentUser.studentId = newStudentId;
+            currentUser.username = name;
+            safeSessionStorage.setItem('school_user_session', JSON.stringify(currentUser));
+            document.getElementById('user-display-name').textContent = name;
+            renderStudentPortal();
+        }
+
+        function saveAndRefresh() {
+            safeLocalStorage.setItem('school_students_db', JSON.stringify(students));
+            if (currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'TEACHER')) {
+                calculateStats();
+                filterAndRender();
+            }
+            if (activeCloudSyncKey) {
+                pushDataToCloud();
+            }
+        }
+
+        let confirmPromiseResolve = null;
+        function showCustomConfirm(title, message, isDanger = false) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('confirm-modal');
+                const titleEl = document.getElementById('confirm-title');
+                const messageEl = document.getElementById('confirm-message');
+                const okBtn = document.getElementById('confirm-ok-btn');
+                const cancelBtn = document.getElementById('confirm-cancel-btn');
+                const iconBg = document.getElementById('confirm-icon-bg');
+                const icon = document.getElementById('confirm-icon');
+
+                titleEl.textContent = title;
+                messageEl.textContent = message;
+
+                if (isDanger) {
+                    iconBg.className = "mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-rose-100 text-rose-600 mb-4";
+                    icon.className = "fa-solid fa-trash-can text-2xl";
+                    okBtn.className = "px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg transition text-sm font-medium shadow-md shadow-rose-100";
+                } else {
+                    iconBg.className = "mx-auto flex items-center justify-center h-14 w-14 rounded-full bg-amber-100 text-amber-600 mb-4";
+                    icon.className = "fa-solid fa-triangle-exclamation text-2xl";
+                    okBtn.className = "px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition text-sm font-medium shadow-md shadow-indigo-100";
+                }
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                confirmPromiseResolve = resolve;
+
+                okBtn.onclick = () => {
+                    closeConfirmModal();
+                    resolve(true);
+                };
+
+                cancelBtn.onclick = () => {
+                    closeConfirmModal();
+                    resolve(false);
+                };
+            });
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+        }
+
+        function calculateStats() {
+            const total = students.length;
+            document.getElementById('stat-total').textContent = total;
+
+            if (total === 0) {
+                document.getElementById('stat-mental').textContent = "0";
+                document.getElementById('stat-gpa').textContent = "0 บาท";
+                document.getElementById('stat-visited').textContent = "0";
+                return;
+            }
+
+            const mentalAttention = students.filter(s => s.mentalState === 'ซึมเศร้า' || s.mentalState === 'ต้องการดูแล').length;
+            document.getElementById('stat-mental').textContent = mentalAttention;
+
+            const incomeSum = students.reduce((sum, s) => sum + parseFloat(s.guardianIncome || 0), 0);
+            const incomeAvg = incomeSum / total;
+            document.getElementById('stat-gpa').textContent = `${incomeAvg.toLocaleString('th-TH', { maximumFractionDigits: 0 })} บาท`;
+
+            const visitedCount = students.filter(s => s.homePhoto && s.homePhoto !== '').length;
+            document.getElementById('stat-visited').textContent = visitedCount;
+        }
+
+        function filterAndRender() {
+            calculateStats();
+            
+            const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
+            const filterClass = document.getElementById('filter-class').value;
+            const filterGender = document.getElementById('filter-gender').value;
+            const filterMental = document.getElementById('filter-mental').value;
+
+            const filtered = students.filter(student => {
+                const matchSearch = 
+                    student.id.toLowerCase().includes(searchQuery) ||
+                    student.name.toLowerCase().includes(searchQuery) ||
+                    (student.rollNo && student.rollNo.toString().includes(searchQuery)) ||
+                    (student.nationalId && student.nationalId.replace(/-/g, '').includes(searchQuery.replace(/-/g, ''))) ||
+                    (student.guardian && student.guardian.toLowerCase().includes(searchQuery)) ||
+                    (student.guardianOccupation && student.guardianOccupation.toLowerCase().includes(searchQuery)) ||
+                    (student.congenitalDisease && student.congenitalDisease.toLowerCase().includes(searchQuery)) ||
+                    (student.phone && student.phone.includes(searchQuery));
+                    
+                const matchClass = filterClass === "" || student.class === filterClass;
+                const matchGender = filterGender === "" || student.gender === filterGender;
+                const matchMental = filterMental === "" || student.mentalState === filterMental;
+
+                return matchSearch && matchClass && matchGender && matchMental;
+            });
+
+            renderTable(filtered);
+        }
+
+        function renderTable(dataList) {
+            const tbody = document.getElementById('student-table-body');
+            const emptyState = document.getElementById('empty-state');
+            tbody.innerHTML = '';
+
+            if (dataList.length === 0) {
+                emptyState.classList.remove('hidden');
+                emptyState.classList.add('flex');
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+                emptyState.classList.remove('flex');
+            }
+
+            dataList.forEach(student => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50/50 transition-colors";
+                
+                let gpaBadgeClass = "bg-slate-100 text-slate-800";
+                if (student.gpa >= 3.50) gpaBadgeClass = "bg-emerald-50 text-emerald-700 font-bold border border-emerald-100";
+                else if (student.gpa >= 3.00) gpaBadgeClass = "bg-indigo-50 text-indigo-700 border border-indigo-100";
+                else if (student.gpa >= 2.00) gpaBadgeClass = "bg-amber-50 text-amber-700 border border-amber-100";
+                else gpaBadgeClass = "bg-rose-50 text-rose-700 border border-rose-100";
+
+                let mentalBadge = '';
+                if (student.mentalState === 'ปกติ') {
+                    mentalBadge = `<span class="px-2 py-0.5 text-[10px] rounded-full bg-emerald-100 text-emerald-800 font-semibold"><i class="fa-solid fa-circle-check"></i> ปกติ</span>`;
+                } else if (student.mentalState === 'เครียด') {
+                    mentalBadge = `<span class="px-2 py-0.5 text-[10px] rounded-full bg-amber-100 text-amber-800 font-semibold"><i class="fa-solid fa-circle-exclamation"></i> เครียด</span>`;
+                } else {
+                    mentalBadge = `<span class="px-2 py-0.5 text-[10px] rounded-full bg-rose-100 text-rose-800 font-semibold"><i class="fa-solid fa-triangle-exclamation"></i> เฝ้าระวังพิเศษ</span>`;
+                }
+
+                let avatarHtml = '';
+                if (student.photo) {
+                    avatarHtml = `<img src="${student.photo}" alt="${student.name}" class="w-10 h-10 rounded-full object-cover shadow-sm border border-slate-200" onerror="this.onerror=null; this.parentNode.innerHTML=getFallbackAvatar('${student.name}', '${student.gender}')">`;
+                } else {
+                    avatarHtml = getFallbackAvatar(student.name, student.gender);
+                }
+
+                const homeVisitBadge = student.homePhoto ? 
+                    `<span class="text-emerald-600 font-semibold text-xs flex items-center justify-center gap-1"><i class="fa-solid fa-circle-check text-base"></i> บันทึกแล้ว</span>` : 
+                    `<span class="text-slate-400 text-xs flex items-center justify-center gap-1"><i class="fa-solid fa-circle-minus"></i> ยังไม่มีรูป</span>`;
+
+                tr.innerHTML = `
+                    <td class="p-4 font-semibold text-indigo-600">${student.id}</td>
+                    <td class="p-4 text-center font-bold text-slate-600">${student.rollNo || '-'}</td>
+                    <td class="p-4">
+                        <div class="flex items-center gap-3">
+                            <div class="flex-shrink-0">${avatarHtml}</div>
+                            <div class="min-w-0">
+                                <div class="font-medium text-slate-900 truncate flex items-center gap-1.5">
+                                    <span>${student.name}</span>
+                                    <span>${mentalBadge}</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 font-medium truncate mt-0.5">
+                                    <i class="fa-solid fa-id-card text-slate-400"></i> บัตร ปชช: ${student.nationalId || '-'}
+                                </div>
+                                <div class="text-[11px] text-slate-500 font-medium flex gap-2 mt-0.5">
+                                    <span>กรุ๊ป: <b>${student.bloodGroup || '-'}</b></span>
+                                    <span>สูง: <b>${student.height || '-'} ซม.</b></span>
+                                    <span>น้ำหนัก: <b>${student.weight || '-'} กก.</b></span>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="p-4 text-xs space-y-1">
+                        <div><i class="fa-solid fa-user-shield text-indigo-500"></i> <b>${student.guardian}</b> (${student.guardianRelation})</div>
+                        <div><i class="fa-solid fa-wallet text-emerald-500"></i> รายได้: ${parseFloat(student.guardianIncome || 0).toLocaleString()} บ./ด.</div>
+                        <div class="text-slate-400 truncate max-w-[200px]" title="${student.address}"><i class="fa-solid fa-location-dot"></i> ${student.address || '-'}</div>
+                    </td>
+                    <td class="p-4 text-center">${homeVisitBadge}</td>
+                    <td class="p-4 text-center"><span class="px-2.5 py-1.5 rounded-lg text-xs ${gpaBadgeClass}">${parseFloat(student.gpa).toFixed(2)}</span></td>
+                    <td class="p-4 text-right">
+                        <div class="flex justify-end gap-1.5">
+                            <button onclick="viewStudentDetail('${student.id}')" class="text-emerald-600 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100/75 p-1.5 rounded transition" title="ดูรายละเอียดครอบครัวและการเยี่ยมบ้าน">
+                                <i class="fa-solid fa-eye text-base"></i>
+                            </button>
+                            <button onclick="openEditModal('${student.id}')" class="text-indigo-600 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100/75 p-1.5 rounded transition" title="แก้ไข">
+                                <i class="fa-solid fa-pen-to-square text-base"></i>
+                            </button>
+                            <button onclick="deleteStudent('${student.id}')" class="text-rose-600 hover:text-rose-900 bg-rose-50 hover:bg-rose-100/75 p-1.5 rounded transition" title="ลบ">
+                                <i class="fa-solid fa-trash-can text-base"></i>
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function getFallbackAvatar(name, gender) {
+            const firstLetter = name ? name.replace(/^(นาย|นางสาว|เด็กชาย|เด็กหญิง)\s*/, '').charAt(0) : '?';
+            let bgClass = "bg-slate-200 text-slate-600";
+            if (gender === 'ชาย') bgClass = "bg-blue-100 text-blue-700 border border-blue-200";
+            else if (gender === 'หญิง') bgClass = "bg-pink-100 text-pink-700 border border-pink-200";
+            else if (gender === 'อื่นๆ') bgClass = "bg-purple-100 text-purple-700 border border-purple-200";
+
+            return `<div class="w-10 h-10 rounded-full ${bgClass} flex items-center justify-center font-bold text-sm shadow-sm">${firstLetter}</div>`;
+        }
+
+        function handleImageUpload(event, inputId, previewId, placeholderId, base64InputId) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (file.size > 8 * 1024 * 1024) {
+                showToast("<i class='fa-solid fa-circle-exclamation text-rose-500'></i>", "ขนาดไฟล์ใหญ่เกิน 8MB กรุณาเลือกรูปภาพที่เล็กกว่านี้");
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const MAX_WIDTH = inputId === 'student-photo' ? 150 : 400;
+                    const MAX_HEIGHT = inputId === 'student-photo' ? 150 : 240;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > height) {
+                        if (width > MAX_WIDTH) {
+                            height *= MAX_WIDTH / width;
+                            width = MAX_WIDTH;
+                        }
+                    } else {
+                        if (height > MAX_HEIGHT) {
+                            width *= MAX_HEIGHT / height;
+                            height = MAX_HEIGHT;
+                        }
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+                    
+                    document.getElementById(previewId).src = dataUrl;
+                    document.getElementById(previewId).classList.remove('hidden');
+                    document.getElementById(placeholderId).classList.add('hidden');
+                    document.getElementById(base64InputId).value = dataUrl;
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removePhoto(previewId, placeholderId, base64InputId, fileInputId) {
+            const preview = document.getElementById(previewId);
+            const placeholder = document.getElementById(placeholderId);
+            const base64Input = document.getElementById(base64InputId);
+            const fileInput = document.getElementById(fileInputId);
+            
+            if (preview) {
+                preview.src = '';
+                preview.classList.add('hidden');
+            }
+            if (placeholder) placeholder.classList.remove('hidden');
+            if (base64Input) base64Input.value = '';
+            if (fileInput) fileInput.value = '';
+        }
+
+        function formatNationalID(input) {
+            let value = input.value.replace(/\D/g, '');
+            if (value.length > 13) value = value.slice(0, 13);
+            
+            let formatted = '';
+            if (value.length > 0) formatted += value.substring(0, 1);
+            if (value.length > 1) formatted += '-' + value.substring(1, 5);
+            if (value.length > 5) formatted += '-' + value.substring(5, 10);
+            if (value.length > 10) formatted += '-' + value.substring(10, 12);
+            if (value.length > 12) formatted += '-' + value.substring(12, 13);
+            
+            input.value = formatted;
+        }
+
+        function openAddModal() {
+            document.getElementById('modal-title').textContent = "เพิ่มรายชื่อนักเรียนและเยี่ยมบ้านใหม่";
+            document.getElementById('form-action').value = "add";
+            document.getElementById('student-id').disabled = false;
+            document.getElementById('student-form').reset();
+            
+            removePhoto('photo-preview', 'photo-placeholder', 'student-photo-base64', 'student-photo');
+            removePhoto('home-photo-preview', 'home-photo-placeholder', 'student-home-photo-base64', 'student-home-photo');
+            document.getElementById('student-gps').value = '';
+            
+            const gpsAccuracyDiv = document.getElementById('gps-accuracy-info');
+            if (gpsAccuracyDiv) gpsAccuracyDiv.classList.add('hidden');
+            
+            const mapContainer = document.getElementById('form-map');
+            if (mapContainer) mapContainer.classList.add('hidden');
+            destroyMapInstance('FORM');
+
+            switchFormTab('tab-student');
+            toggleModal(true);
+        }
+
+        function openEditModal(studentId) {
+            const student = students.find(s => s.id === studentId);
+            if (!student) return;
+
+            document.getElementById('modal-title').textContent = `แก้ไขข้อมูล: ${student.name}`;
+            document.getElementById('form-action').value = "edit";
+            
+            document.getElementById('student-id').value = student.id;
+            document.getElementById('student-id').disabled = false;
+            document.getElementById('student-national-id').value = student.nationalId || '';
+            document.getElementById('student-name').value = student.name;
+            document.getElementById('student-gender').value = student.gender;
+            document.getElementById('student-class').value = student.class;
+            document.getElementById('student-roll-no').value = student.rollNo || '';
+            document.getElementById('student-gpa').value = student.gpa;
+            
+            document.getElementById('student-blood-group').value = student.bloodGroup || '';
+            document.getElementById('student-height').value = student.height || '';
+            document.getElementById('student-weight').value = student.weight || '';
+            document.getElementById('student-distance').value = student.distanceToSchool || '';
+            document.getElementById('student-congenital-disease').value = student.congenitalDisease || '';
+            document.getElementById('student-mental-state').value = student.mentalState || '';
+            document.getElementById('student-phone').value = student.phone || '';
+            document.getElementById('student-email').value = student.email || '';
+
+            document.getElementById('student-father-name').value = student.fatherName || '';
+            document.getElementById('student-mother-name').value = student.motherName || '';
+
+            document.getElementById('student-guardian').value = student.guardian || '';
+            document.getElementById('student-guardian-relation').value = student.guardianRelation || '';
+            document.getElementById('student-guardian-phone').value = student.guardianPhone || '';
+            document.getElementById('student-guardian-id').value = student.guardianId || '';
+            document.getElementById('student-guardian-occupation').value = student.guardianOccupation || '';
+            document.getElementById('student-guardian-income').value = student.guardianIncome || '';
+            document.getElementById('student-marital-status').value = student.familyStatus || '';
+            document.getElementById('student-siblings').value = student.siblingsCount || '';
+
+            document.getElementById('student-behavior').value = student.behavior || '';
+            document.getElementById('student-behavior-detail').value = student.behaviorDetail || '';
+            document.getElementById('student-has-problem').value = student.hasProblem || '';
+            document.getElementById('student-problem-detail').value = student.problemDetail || '';
+
+            document.getElementById('student-residence').value = student.residenceStatus || '';
+            document.getElementById('student-house-condition').value = student.houseCondition || '';
+            document.getElementById('student-address').value = student.address || '';
+            document.getElementById('student-home-chores').value = student.homeChores || '';
+            document.getElementById('student-problems').value = student.studentProblems || '';
+            document.getElementById('student-gps').value = student.gps || '';
+            
+            const gpsAccuracyDiv = document.getElementById('gps-accuracy-info');
+            if (gpsAccuracyDiv) gpsAccuracyDiv.classList.add('hidden');
+            
+            // วาดแผนที่ Leaflet ในหน้าแก้ไขทันทีหากพิกัดถูกต้อง
+            destroyMapInstance('FORM');
+            if (student.gps) {
+                renderLeafletMap('form-map', student.gps, 'FORM');
+            } else {
+                const mapContainer = document.getElementById('form-map');
+                if (mapContainer) mapContainer.classList.add('hidden');
+            }
+
+            if (student.photo) {
+                document.getElementById('photo-preview').src = student.photo;
+                document.getElementById('photo-preview').classList.remove('hidden');
+                document.getElementById('photo-placeholder').classList.add('hidden');
+                document.getElementById('student-photo-base64').value = student.photo;
+            } else {
+                removePhoto('photo-preview', 'photo-placeholder', 'student-photo-base64', 'student-photo');
+            }
+
+            if (student.homePhoto) {
+                document.getElementById('home-photo-preview').src = student.homePhoto;
+                document.getElementById('home-photo-preview').classList.remove('hidden');
+                document.getElementById('home-photo-placeholder').classList.add('hidden');
+                document.getElementById('student-home-photo-base64').value = student.homePhoto;
+            } else {
+                removePhoto('home-photo-preview', 'home-photo-placeholder', 'student-home-photo-base64', 'student-home-photo');
+            }
+
+            switchFormTab('tab-student');
+            toggleModal(true);
+        }
+
+        function toggleModal(show) {
+            const modal = document.getElementById('student-modal');
+            const modalBox = modal.querySelector('div');
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                setTimeout(() => {
+                    modalBox.classList.remove('scale-95');
+                    modalBox.classList.add('scale-100');
+                }, 10);
+            } else {
+                modalBox.classList.remove('scale-100');
+                modalBox.classList.add('scale-95');
+                setTimeout(() => {
+                    modal.classList.remove('flex');
+                    modal.classList.add('hidden');
+                }, 150);
+            }
+        }
+
+        function closeModal() {
+            toggleModal(false);
+        }
+
+        function switchFormTab(targetTabId) {
+            const tabs = ['tab-student', 'tab-family', 'tab-visit'];
+            tabs.forEach(tabId => {
+                const tabEl = document.getElementById(tabId);
+                const tabBtn = document.getElementById(`btn-${tabId}`);
+                if (tabEl && tabBtn) {
+                    if (tabId === targetTabId) {
+                        tabEl.classList.remove('hidden');
+                        tabBtn.classList.add('border-indigo-600', 'text-indigo-600', 'font-bold');
+                        tabBtn.classList.remove('border-transparent', 'text-slate-500');
+                        
+                        // เคลียร์ขนาดการสเกลแผนที่ Leaflet เมื่อเข้าสู่แท็บที่มีแผนที่อยู่
+                        if (tabId === 'tab-visit') {
+                            setTimeout(() => {
+                                if (formMapInstance) {
+                                    formMapInstance.invalidateSize();
+                                }
+                            }, 50);
+                        }
+                    } else {
+                        tabEl.classList.add('hidden');
+                        tabBtn.classList.remove('border-indigo-600', 'text-indigo-600', 'font-bold');
+                        tabBtn.classList.add('border-transparent', 'text-slate-500');
+                    }
+                }
+            });
+        }
+
+        function handleFormSubmit(event) {
+            event.preventDefault();
+            
+            const action = document.getElementById('form-action').value;
+            const id = document.getElementById('student-id').value.trim();
+            const nationalId = document.getElementById('student-national-id').value.trim();
+            const name = document.getElementById('student-name').value.trim();
+            const gender = document.getElementById('student-gender').value;
+            const className = document.getElementById('student-class').value;
+            const rollNo = parseInt(document.getElementById('student-roll-no').value) || '';
+            const gpa = parseFloat(document.getElementById('student-gpa').value);
+            
+            const bloodGroup = document.getElementById('student-blood-group').value;
+            const height = parseInt(document.getElementById('student-height').value);
+            const weight = parseInt(document.getElementById('student-weight').value);
+            const distanceToSchool = parseFloat(document.getElementById('student-distance').value);
+            const congenitalDisease = document.getElementById('student-congenital-disease').value.trim();
+            const mentalState = document.getElementById('student-mental-state').value;
+            const phone = document.getElementById('student-phone').value.trim();
+            const email = document.getElementById('student-email').value.trim();
+
+            const fatherName = document.getElementById('student-father-name').value.trim();
+            const motherName = document.getElementById('student-mother-name').value.trim();
+
+            const guardian = document.getElementById('student-guardian').value.trim();
+            const guardianRelation = document.getElementById('student-guardian-relation').value;
+            const guardianPhone = document.getElementById('student-guardian-phone').value.trim();
+            const guardianId = document.getElementById('student-guardian-id').value.trim();
+            const guardianOccupation = document.getElementById('student-guardian-occupation').value.trim();
+            const guardianIncome = parseFloat(document.getElementById('student-guardian-income').value) || 0;
+            const familyStatus = document.getElementById('student-marital-status').value;
+            const siblingsCount = parseInt(document.getElementById('student-siblings').value) || 0;
+
+            const behavior = document.getElementById('student-behavior').value;
+            const behaviorDetail = document.getElementById('student-behavior-detail').value.trim();
+            const hasProblem = document.getElementById('student-has-problem').value;
+            const problemDetail = document.getElementById('student-problem-detail').value.trim();
+
+            const residenceStatus = document.getElementById('student-residence').value;
+            const houseCondition = document.getElementById('student-house-condition').value;
+            const address = document.getElementById('student-address').value.trim();
+            const homeChores = document.getElementById('student-home-chores').value.trim();
+            const studentProblems = document.getElementById('student-problems').value.trim();
+            const gps = document.getElementById('student-gps').value.trim();
+            
+            const photo = document.getElementById('student-photo-base64').value;
+            const homePhoto = document.getElementById('student-home-photo-base64').value;
+
+            if (nationalId.replace(/-/g, '').length !== 13) {
+                showToast("<i class='fa-solid fa-circle-exclamation text-rose-500'></i>", "กรุณากรอกเลขบัตรประชาชนนักเรียนให้ครบ 13 หลัก");
+                return;
+            }
+            if (guardianId.replace(/-/g, '').length !== 13) {
+                showToast("<i class='fa-solid fa-circle-exclamation text-rose-500'></i>", "กรุณากรอกเลขบัตรประชาชนผู้ปกครองให้ครบ 13 หลัก");
+                return;
+            }
+
+            const studentObj = { 
+                id, nationalId, name, gender, class: className, rollNo, gpa, 
+                bloodGroup, height, weight, distanceToSchool, congenitalDisease, mentalState, phone, email,
+                fatherName, motherName,
+                guardian, guardianRelation, guardianPhone, guardianId, guardianOccupation, guardianIncome, familyStatus, siblingsCount,
+                behavior, behaviorDetail, hasProblem, problemDetail,
+                residenceStatus, houseCondition, address, homeChores, studentProblems, gps,
+                photo, homePhoto 
+            };
+
+            if (action === "add") {
+                if (students.some(s => s.id === id)) {
+                    showToast("<i class='fa-solid fa-triangle-exclamation text-yellow-500'></i>", "รหัสนักเรียนนี้มีอยู่แล้วในระบบ");
+                    return;
+                }
+                students.push(studentObj);
+                showToast("<i class='fa-solid fa-circle-check text-emerald-400'></i>", "เพิ่มประวัตินักเรียนและข้อมูลบันทึกเยี่ยมบ้านเรียบร้อย!");
+            } else if (action === "edit") {
+                const index = students.findIndex(s => s.id === id);
+                if (index !== -1) {
+                    students[index] = studentObj;
+                    showToast("<i class='fa-solid fa-circle-check text-indigo-400'></i>", "ปรับปรุงข้อมูลเรียบร้อยแล้ว!");
+                }
+            }
+
+            saveAndRefresh();
+            closeModal();
+        }
+
+        function viewStudentDetail(studentId) {
+            const student = students.find(s => s.id === studentId);
+            if (!student) return;
+
+            const modal = document.getElementById('detail-modal');
+            const content = document.getElementById('detail-modal-content');
+            
+            let studentPhotoHtml = student.photo ? 
+                `<img src="${student.photo}" class="w-32 h-32 rounded-full object-cover border-4 border-indigo-100 shadow-md">` :
+                `<div class="w-32 h-32 rounded-full bg-slate-100 flex items-center justify-center border-4 border-slate-200 text-slate-400 text-5xl font-bold">${student.name.replace(/^(นาย|นางสาว|เด็กชาย|เด็กหญิง)\s*/, '').charAt(0)}</div>`;
+
+            let homePhotoHtml = student.homePhoto ? 
+                `<div class="space-y-1"><img src="${student.homePhoto}" class="w-full max-h-56 object-cover rounded-xl border border-slate-200 shadow-sm"><p class="text-[10px] text-center text-slate-500 italic mt-1">ภาพถ่ายสภาพสิ่งปลูกสร้างที่อยู่อาศัย</p></div>` :
+                `<div class="w-full h-40 bg-slate-100 rounded-xl border border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400"><i class="fa-solid fa-house-circle-xmark text-4xl mb-1"></i><p class="text-xs">ไม่ได้แนบรูปถ่ายการเยี่ยมบ้าน</p></div>`;
+
+            content.innerHTML = `
+                <div class="flex flex-col sm:flex-row gap-6 items-center bg-indigo-50/50 p-6 rounded-2xl border border-indigo-100">
+                    <div class="flex-shrink-0">${studentPhotoHtml}</div>
+                    <div class="space-y-2 text-center sm:text-left flex-grow">
+                        <span class="bg-indigo-600 text-white text-xs px-2.5 py-1 rounded font-semibold">ชั้น ${student.class} / เลขที่ ${student.rollNo || '-'}</span>
+                        <h2 class="text-2xl font-bold text-slate-800">${student.name}</h2>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs text-slate-600 font-medium">
+                            <div><i class="fa-solid fa-address-card text-indigo-500"></i> รหัส: <span class="font-bold text-indigo-900">${student.id}</span></div>
+                            <div><i class="fa-solid fa-id-card text-indigo-500"></i> บัตร ปชช: <b>${student.nationalId}</b></div>
+                            <div><i class="fa-solid fa-mars-venus text-indigo-500"></i> เพศ: <b>${student.gender}</b></div>
+                            <div><i class="fa-solid fa-star text-amber-500"></i> เกรดเฉลี่ย: <span class="text-amber-700 font-bold">${parseFloat(student.gpa).toFixed(2)}</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="space-y-3 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                        <h4 class="font-bold text-slate-800 border-b pb-2 flex items-center gap-1.5"><i class="fa-solid fa-user-gear text-indigo-500"></i> 1. สุขภาพ & สภาพจิตใจนักเรียน</h4>
+                        <table class="w-full text-xs text-left text-slate-600 space-y-2">
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">กรุ๊ปเลือด:</td><td><b>${student.bloodGroup || 'ไม่ระบุ'}</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">โรคประจำตัว/แพ้ยา:</td><td><b class="${student.congenitalDisease ? 'text-rose-600' : ''}">${student.congenitalDisease || 'ไม่มี'}</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">สัดส่วนร่างกาย:</td><td>ส่วนสูง <b>${student.height || '-'} ซม.</b> | น้ำหนัก <b>${student.weight || '-'} กก.</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">ระยะทางมาโรงเรียน:</td><td><b>${student.distanceToSchool || '0'} กิโลเมตร</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">สภาพจิตใจของนักเรียน:</td><td><b class="text-indigo-600">${student.mentalState || '-'}</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">เบอร์โทรศัพท์ / อีเมล:</td><td>นร: ${student.phone || '-'} <br> ${student.email || '-'}</td></tr>
+                        </table>
+                    </div>
+
+                    <div class="space-y-3 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                        <h4 class="font-bold text-slate-800 border-b pb-2 flex items-center gap-1.5"><i class="fa-solid fa-user-shield text-indigo-500"></i> 2. ข้อมูลครอบครัว & ผู้ปกครอง</h4>
+                        <table class="w-full text-xs text-left text-slate-600 space-y-2">
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">ชื่อบิดา:</td><td><b>${student.fatherName || 'ไม่ระบุ'}</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">ชื่อมารดา:</td><td><b>${student.motherName || 'ไม่ระบุ'}</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">ผู้อุปการะดูแล:</td><td><b>${student.guardian}</b> (สถานะ: <b>${student.guardianRelation}</b>)</td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">บัตร ปชช. ผู้ปกครอง:</td><td><b>${student.guardianId}</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">อาชีพผู้ปกครอง:</td><td><b>${student.guardianOccupation}</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">รายได้ครัวเรือน:</td><td><b class="text-emerald-600">${parseFloat(student.guardianIncome || 0).toLocaleString()} บาท/เดือน</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">สถานะบิดามารดา:</td><td><b>${student.familyStatus || '-'}</b></td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">จำนวนพี่น้องรวมกัน:</td><td><b>${student.siblingsCount || '0'} คน</b> (รวมตัวนักเรียน)</td></tr>
+                            <tr class="border-b border-slate-50"><td class="py-1.5 font-semibold">ติดต่อผู้ปกครอง:</td><td>โทร: <b class="text-indigo-600">${student.guardianPhone}</b></td></tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 p-5 rounded-2xl border border-slate-100 space-y-3">
+                    <h4 class="font-bold text-slate-800 border-b pb-2 flex items-center gap-1.5"><i class="fa-solid fa-house-user text-indigo-500"></i> พฤติกรรมและระดับปัญหา (จากการสำรวจผู้ปกครอง)</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        <div class="space-y-1">
+                            <p class="text-slate-400 font-semibold">พฤติกรรมขณะอยู่บ้าน:</p>
+                            <p class="font-bold text-indigo-900">${student.behavior || 'ยังไม่ได้ระบุ'}</p>
+                            <p class="text-slate-600 bg-white p-2 rounded border border-slate-100 mt-1">${student.behaviorDetail || '-'}</p>
+                        </div>
+                        <div class="space-y-1">
+                            <p class="text-slate-400 font-semibold">สถานะปัญหาในชีวิตประจำวัน/การเรียน:</p>
+                            <p class="font-bold p-1 rounded inline-block ${student.hasProblem && student.hasProblem !== 'ไม่มีปัญหาใดๆ ร้ายแรง' ? 'text-rose-700 bg-rose-100' : 'text-emerald-700 bg-emerald-100'}">${student.hasProblem || 'ยังไม่ได้ระบุ'}</p>
+                            <p class="text-slate-600 bg-white p-2 rounded border border-slate-100 mt-1">${student.problemDetail || '-'}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="md:col-span-2 space-y-4 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                        <h4 class="font-bold text-slate-800 border-b pb-2 flex items-center gap-1.5"><i class="fa-solid fa-house-chimney-window text-indigo-500"></i> 3. สภาพความเป็นอยู่ & ที่พักอาศัย</h4>
+                        <div class="grid grid-cols-2 gap-4 text-xs">
+                            <div>
+                                <p class="text-slate-400 font-medium">สิทธิ์ในการครอบครองที่อยู่:</p>
+                                <p class="font-bold text-slate-800 mt-0.5">${student.residenceStatus || '-'}</p>
+                            </div>
+                            <div>
+                                <p class="text-slate-400 font-medium">สภาพสิ่งปลูกสร้างของบ้าน:</p>
+                                <p class="font-bold text-slate-800 mt-0.5">${student.houseCondition || '-'}</p>
+                            </div>
+                        </div>
+                        <div class="text-xs">
+                            <p class="text-slate-400 font-medium">ที่อยู่ปัจจุบันอย่างละเอียด:</p>
+                            <p class="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 mt-1 leading-relaxed">${student.address}</p>
+                        </div>
+                        <div class="text-xs">
+                            <p class="text-slate-400 font-medium">พิกัด GPS นำทางจริง:</p>
+                            <div class="text-slate-700 bg-indigo-50/50 p-3 rounded-lg border border-indigo-100 mt-1 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                                <span class="font-mono text-xs font-semibold text-indigo-900">${student.gps ? `<i class="fa-solid fa-location-dot text-indigo-600 mr-1.5"></i> ${student.gps}` : '<span class="text-slate-400 italic">ไม่ได้ระบุพิกัด GPS</span>'}</span>
+                                ${student.gps ? `
+                                <div class="flex gap-2">
+                                    <button onclick="copyToClipboard('${student.gps}')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+                                        <i class="fa-solid fa-copy"></i> คัดลอกพิกัด
+                                    </button>
+                                    <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(student.gps)}" target="_blank" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
+                                        <i class="fa-solid fa-map-location-dot"></i> เปิดนำทาง Google Maps
+                                    </a>
+                                </div>
+                                ` : ''}
+                            </div>
+                            <!-- แสดงแผนที่ในหน้าต่างข้อมูลเชิงลึก -->
+                            <div id="detail-map" class="h-44 w-full rounded-xl border border-slate-200 mt-2 hidden overflow-hidden relative"></div>
+                        </div>
+                        <div class="text-xs">
+                            <p class="text-slate-400 font-medium">กิจกรรมช่วยเหลืองานบ้านเมื่ออยู่ที่บ้าน:</p>
+                            <p class="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 mt-1 leading-relaxed"><i class="fa-solid fa-hand-holding-hand text-slate-400"></i> ${student.homeChores}</p>
+                        </div>
+                        <div class="text-xs">
+                            <p class="text-slate-400 font-semibold text-rose-600">ปัญหาอุปสรรคอื่นๆ / สิ่งที่ต้องการความช่วยเหลือจำเป็น:</p>
+                            <p class="text-rose-700 bg-rose-50/50 p-2.5 rounded-lg border border-rose-100 mt-1 leading-relaxed">
+                                <i class="fa-solid fa-triangle-exclamation"></i> ${student.studentProblems || '<span class="italic text-slate-400">ไม่มีปัญหาอุปสรรคร้ายแรงเพิ่มเติม</span>'}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="space-y-3 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                        <h4 class="font-bold text-slate-800 border-b pb-2 flex items-center gap-1.5"><i class="fa-solid fa-image text-emerald-600"></i> ภาพพื้นที่จริง</h4>
+                        ${homePhotoHtml}
+                    </div>
+                </div>
+            `;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            
+            // วาดแผนที่ Leaflet ในโมดูลรายละเอียด
+            destroyMapInstance('DETAIL');
+            setTimeout(() => {
+                if (student.gps) {
+                    renderLeafletMap('detail-map', student.gps, 'DETAIL');
+                }
+            }, 100);
+
+            setTimeout(() => {
+                modal.querySelector('div').classList.remove('scale-95');
+                modal.querySelector('div').classList.add('scale-100');
+            }, 10);
+        }
+
+        function closeDetailModal() {
+            const modal = document.getElementById('detail-modal');
+            modal.querySelector('div').classList.remove('scale-100');
+            modal.querySelector('div').classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.remove('flex');
+                modal.classList.add('hidden');
+            }, 150);
+        }
+
+        // ฟังก์ชันช่วยคัดลอกข้อความลงใน Clipboard (รองรับกรณี run ใน iframe บน Browser)
+        function copyToClipboard(text) {
+            const tempInput = document.createElement('textarea');
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast("<i class='fa-solid fa-clipboard-check text-emerald-400'></i>", "คัดลอกพิกัด GPS ลงในคลิปบอร์ดเรียบร้อยแล้ว");
+        }
+
+        async function deleteStudent(id) {
+            const student = students.find(s => s.id === id);
+            if (!student) return;
+
+            const confirmed = await showCustomConfirm(
+                "ต้องการลบข้อมูล?",
+                `คุณแน่ใจหรือไม่ที่จะลบข้อมูลของ "${student.name}" (รหัส ${student.id})? ข้อมูลผลการเยี่ยมบ้านจะสูญหายทันทีและไม่สามารถกู้คืนได้`,
+                true
+            );
+
+            if (confirmed) {
+                students = students.filter(s => s.id !== id);
+                showToast("<i class='fa-solid fa-trash-can text-rose-500'></i>", "ลบประวัตินักเรียนออกจากระบบแล้ว");
+                saveAndRefresh();
+            }
+        }
+
+        async function loadMockData() {
+            const confirmed = await showCustomConfirm(
+                "ดึงชุดข้อมูลตัวอย่างเต็มรูปแบบ?",
+                "ระบบจะนำเข้าข้อมูลประวัตินักเรียน ครอบครัว และบันทึกการเยี่ยมบ้านพร้อมรูปภาพสมมติ โดยจะเขียนทับข้อมูลทั้งหมดที่คุณมีอยู่ในปัจจุบัน"
+            );
+
+            if (confirmed) {
+                students = JSON.parse(JSON.stringify(mockStudents));
+                saveAndRefresh();
+                showToast("<i class='fa-solid fa-database text-indigo-400'></i>", "นำเข้าฐานข้อมูลตัวอย่างเสร็จสิ้นแล้ว!");
+            }
+        }
+
+        function exportData() {
+            if (students.length === 0) {
+                showToast("<i class='fa-solid fa-triangle-exclamation text-yellow-500'></i>", "ไม่มีข้อมูลสำหรับส่งออกเพื่อสำรอง");
+                return;
+            }
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(students, null, 2));
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.setAttribute("href", dataStr);
+            downloadAnchor.setAttribute("download", `student_visit_backup_${new Date().toISOString().slice(0,10)}.json`);
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+            showToast("<i class='fa-solid fa-file-arrow-down text-emerald-400'></i>", "ดาวน์โหลดไฟล์สำรองข้อมูล (.json) สำเร็จ");
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (Array.isArray(imported)) {
+                        students = imported;
+                        saveAndRefresh();
+                        showToast("<i class='fa-solid fa-cloud-arrow-up text-emerald-400'></i>", "นำเข้าไฟล์ข้อมูลเยี่ยมบ้านและประวัติทั้งหมดเรียบร้อย!");
+                    } else {
+                        showToast("<i class='fa-solid fa-circle-xmark text-rose-500'></i>", "รูปแบบโครงสร้างไฟล์ไม่ถูกต้อง");
+                    }
+                } catch (error) {
+                    showToast("<i class='fa-solid fa-circle-xmark text-rose-500'></i>", "อ่านไฟล์สำรองข้อมูลล้มเหลว");
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function showToast(iconHtml, message) {
+            const toast = document.getElementById('toast');
+            const toastIcon = document.getElementById('toast-icon');
+            const toastMessage = document.getElementById('toast-message');
+
+            toastIcon.innerHTML = iconHtml;
+            toastMessage.textContent = message;
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
